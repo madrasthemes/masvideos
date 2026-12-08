@@ -21,6 +21,7 @@ class MasVideos_Post_Types {
     public static function init() {
         add_action( 'init', array( __CLASS__, 'register_post_types' ), 5 );
         add_action( 'init', array( __CLASS__, 'register_taxonomies' ), 5 );
+        add_action( 'init', array( __CLASS__, 'register_post_meta' ), 9 );
         add_action( 'init', array( __CLASS__, 'support_jetpack_omnisearch' ) );
         add_filter( 'rest_api_allowed_post_types', array( __CLASS__, 'rest_api_allowed_post_types' ) );
         add_action( 'masvideos_after_register_post_type', array( __CLASS__, 'maybe_flush_rewrite_rules' ) );
@@ -533,6 +534,113 @@ class MasVideos_Post_Types {
         );
 
         do_action( 'masvideos_after_register_post_type' );
+    }
+
+    /**
+     * Register post meta so the video-source fields can be read and written
+     * through the REST API (e.g. POST /wp-json/wp/v2/video).
+     *
+     * The admin "Choose … Method" selector and its companion fields are stored
+     * in protected (underscore-prefixed) meta. WordPress core silently drops
+     * protected/unregistered meta sent in a REST request's `meta` object, so
+     * these keys are registered here with `show_in_rest`, a capability-based
+     * auth callback, and the same sanitizers used when saving from wp-admin.
+     *
+     * @since 1.3.6
+     */
+    public static function register_post_meta() {
+        // Video-like post types whose meta keys follow the "_<post_type>_*"
+        // convention (e.g. _video_choice) and whose choice values follow
+        // "<post_type>_file|embed|url".
+        $source_post_types = array( 'video', 'movie', 'episode' );
+
+        foreach ( $source_post_types as $post_type ) {
+            self::register_video_source_meta( $post_type );
+        }
+
+        do_action( 'masvideos_after_register_post_meta' );
+    }
+
+    /**
+     * Register the source-selection meta fields (choice, attachment, embed, URL)
+     * for a single video-like post type for use over REST.
+     *
+     * @since 1.3.6
+     * @param string $post_type Post type slug (video, movie or episode).
+     */
+    protected static function register_video_source_meta( $post_type ) {
+        $meta_prefix = '_' . $post_type;
+
+        // Only users who can edit the post may write these protected meta keys via REST.
+        $auth_callback = function( $allowed, $meta_key, $object_id ) {
+            return current_user_can( 'edit_post', $object_id );
+        };
+
+        // The source selector. Values mirror the admin dropdown for this post type.
+        register_post_meta(
+            $post_type,
+            $meta_prefix . '_choice',
+            array(
+                'single'            => true,
+                'type'              => 'string',
+                'description'       => __( 'The video source method for this item.', 'masvideos' ),
+                'sanitize_callback' => 'masvideos_clean',
+                'auth_callback'     => $auth_callback,
+                'show_in_rest'      => array(
+                    'schema' => array(
+                        'type' => 'string',
+                        'enum' => array(
+                            '',
+                            $post_type . '_file',
+                            $post_type . '_embed',
+                            $post_type . '_url',
+                        ),
+                    ),
+                ),
+            )
+        );
+
+        // Attachment ID used when the source is an uploaded file.
+        register_post_meta(
+            $post_type,
+            $meta_prefix . '_attachment_id',
+            array(
+                'single'            => true,
+                'type'              => 'integer',
+                'description'       => __( 'Attachment ID of the uploaded video file.', 'masvideos' ),
+                'sanitize_callback' => 'absint',
+                'auth_callback'     => $auth_callback,
+                'show_in_rest'      => true,
+            )
+        );
+
+        // Embed markup (e.g. a provider <iframe>) used when the source is an embed.
+        register_post_meta(
+            $post_type,
+            $meta_prefix . '_embed_content',
+            array(
+                'single'            => true,
+                'type'              => 'string',
+                'description'       => __( 'Embed markup used when the source is an embed.', 'masvideos' ),
+                'sanitize_callback' => 'masvideos_sanitize_textarea_iframe',
+                'auth_callback'     => $auth_callback,
+                'show_in_rest'      => true,
+            )
+        );
+
+        // External URL used when the source is a link.
+        register_post_meta(
+            $post_type,
+            $meta_prefix . '_url_link',
+            array(
+                'single'            => true,
+                'type'              => 'string',
+                'description'       => __( 'External URL used when the source is a link.', 'masvideos' ),
+                'sanitize_callback' => 'masvideos_clean',
+                'auth_callback'     => $auth_callback,
+                'show_in_rest'      => true,
+            )
+        );
     }
 
     /**
