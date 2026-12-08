@@ -2,7 +2,7 @@
 # This file is distributed under the GPLv3.
 msgid ""
 msgstr ""
-"Project-Id-Version: MAS Videos 1.3.5\n"
+"Project-Id-Version: MAS Videos 1.3.6\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/masvideos\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"

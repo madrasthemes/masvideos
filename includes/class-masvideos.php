@@ -17,7 +17,7 @@ if ( ! class_exists( 'MasVideos' ) ) {
          *
          * @var string
          */
-        public $version = '1.3.5';
+        public $version = '1.3.6';
 
         /**
          * The single instance of the class.

@@ -2,9 +2,9 @@
 Contributors: madrasthemes
 Tags: videos, movies, tv shows, tmdb
 Requires at least: 6.4
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.5
+Stable tag: 1.3.6
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -104,6 +104,10 @@ TMDB is a third-party service provided by TiVo Platform Technologies LLC, govern
 This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
 
 == Changelog ==
+
+= 1.3.6 - 2026-12-08 =
+* Fix : Improve PHP 8.4 and WordPress 7.2 compatibility.
+* Fix : Register movie, video and episode source fields as REST API meta so items created via the REST API display correctly.
 
 = 1.3.5 - 2026-10-20 =
 * Security : Hardened access control and CSRF protection across AJAX, account and admin request handlers.

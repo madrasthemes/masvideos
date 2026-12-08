@@ -3,7 +3,7 @@
  * Plugin Name: MAS Videos
  * Plugin URI: https://github.com/madrasthemes/masvideos
  * Description: A free plugin to create and list movies, videos and TV shows.
- * Version: 1.3.5
+ * Version: 1.3.6
  * Author: MadrasThemes
  * Author URI: https://madrasthemes.com/
  * Requires at least: 6.4
