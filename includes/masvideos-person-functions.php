@@ -553,3 +553,27 @@ function masvideos_get_person_id_by_tmdb_id( $tmdb_id ) {
     $data_store = MasVideos_Data_Store::load( 'person' );
     return $data_store->get_person_id_by_tmdb_id( $tmdb_id );
 }
+
+/**
+ * Filter person credit IDs to only include existing, published posts of the expected post type.
+ *
+ * @param  array  $credit_ids Array of movie or TV show IDs.
+ * @param  string $post_type  Expected post type ('movie' or 'tv_show').
+ * @return array
+ */
+function masvideos_get_valid_person_credit_ids( $credit_ids, $post_type ) {
+    if ( empty( $credit_ids ) || ! is_array( $credit_ids ) ) {
+        return array();
+    }
+
+    $valid_ids = array();
+
+    foreach ( $credit_ids as $credit_id ) {
+        $credit_id = absint( $credit_id );
+        if ( $credit_id && 'publish' === get_post_status( $credit_id ) && $post_type === get_post_type( $credit_id ) ) {
+            $valid_ids[] = $credit_id;
+        }
+    }
+
+    return array_values( array_unique( $valid_ids ) );
+}

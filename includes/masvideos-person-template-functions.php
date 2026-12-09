@@ -670,7 +670,7 @@ if ( ! function_exists( 'masvideos_template_single_person_credits_tabs' ) ) {
         $tabs = array();
 
         // Movies tab - shows person content.
-        if ( $person && ( ! empty( $person->get_movie_cast() ) || ! empty( $person->get_movie_crew() ) ) ) {
+        if ( $person && ( ! empty( masvideos_get_valid_person_credit_ids( $person->get_movie_cast(), 'movie' ) ) || ! empty( masvideos_get_valid_person_credit_ids( $person->get_movie_crew(), 'movie' ) ) ) ) {
             $tabs['cast'] = array(
                 'title'     => esc_html__( 'Movies', 'masvideos' ),
                 'callback'  => 'masvideos_template_single_person_movies_tab',
@@ -679,7 +679,7 @@ if ( ! function_exists( 'masvideos_template_single_person_credits_tabs' ) ) {
         }
 
         // TV Shows tab - shows person content.
-        if ( $person && ( ! empty( $person->get_tv_show_cast() ) || ! empty( $person->get_tv_show_crew() ) ) ) {
+        if ( $person && ( ! empty( masvideos_get_valid_person_credit_ids( $person->get_tv_show_cast(), 'tv_show' ) ) || ! empty( masvideos_get_valid_person_credit_ids( $person->get_tv_show_crew(), 'tv_show' ) ) ) ) {
             $tabs['crew'] = array(
                 'title'     => esc_html__( 'TV Shows', 'masvideos' ),
                 'callback'  => 'masvideos_template_single_person_tv_shows_tab',
@@ -698,8 +698,8 @@ if ( ! function_exists( 'masvideos_template_single_person_credits_tabs' ) ) {
 if ( ! function_exists( 'masvideos_template_single_person_movies_tab' ) ) {
     function masvideos_template_single_person_movies_tab() {
         global $person;
-        $cast_movie_ids = $person->get_movie_cast();
-        $crew_movie_ids = $person->get_movie_crew();
+        $cast_movie_ids = masvideos_get_valid_person_credit_ids( $person->get_movie_cast(), 'movie' );
+        $crew_movie_ids = masvideos_get_valid_person_credit_ids( $person->get_movie_crew(), 'movie' );
 
         if( ! empty( $cast_movie_ids ) || ! empty( $crew_movie_ids ) ) {
             ?><div class="person-movies-credits"><?php
@@ -799,8 +799,8 @@ if ( ! function_exists( 'masvideos_template_single_person_movies_tab' ) ) {
 if ( ! function_exists( 'masvideos_template_single_person_tv_shows_tab' ) ) {
     function masvideos_template_single_person_tv_shows_tab() {
         global $person;
-        $cast_tv_show_ids = $person->get_tv_show_cast();
-        $crew_tv_show_ids = $person->get_tv_show_crew();
+        $cast_tv_show_ids = masvideos_get_valid_person_credit_ids( $person->get_tv_show_cast(), 'tv_show' );
+        $crew_tv_show_ids = masvideos_get_valid_person_credit_ids( $person->get_tv_show_crew(), 'tv_show' );
 
         if( ! empty( $cast_tv_show_ids ) || ! empty( $crew_tv_show_ids ) ) {
             ?><div class="person-tv-shows-credits"><?php
@@ -989,11 +989,11 @@ if ( ! function_exists( 'masvideos_template_single_person_credits' ) ) {
      */
     function masvideos_template_single_person_credits() {
         global $person;
-        $movie_cast = $person->get_movie_cast() ? $person->get_movie_cast() : array();
-        $movie_crew = $person->get_movie_crew() ? $person->get_movie_crew() : array();
-        $tv_show_cast = $person->get_tv_show_cast() ? $person->get_tv_show_cast() : array();
-        $tv_show_crew = $person->get_tv_show_crew() ? $person->get_tv_show_crew() : array();
-        $credits = array_unique( array_merge ( $movie_cast, $movie_crew, $tv_show_cast, $tv_show_crew ) );
+        $movie_cast   = masvideos_get_valid_person_credit_ids( $person->get_movie_cast(), 'movie' );
+        $movie_crew   = masvideos_get_valid_person_credit_ids( $person->get_movie_crew(), 'movie' );
+        $tv_show_cast = masvideos_get_valid_person_credit_ids( $person->get_tv_show_cast(), 'tv_show' );
+        $tv_show_crew = masvideos_get_valid_person_credit_ids( $person->get_tv_show_crew(), 'tv_show' );
+        $credits      = array_unique( array_merge( $movie_cast, $movie_crew, $tv_show_cast, $tv_show_crew ) );
         if( count( $credits ) > 0 ) :
             $title = apply_filters( 'masvideos_template_single_person_credits_title_text', __( 'Known Credits', 'masvideos' ) );
             ?>
