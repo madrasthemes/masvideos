@@ -49,6 +49,7 @@ function masvideos_importer_default_english_mappings( $mappings ) {
 		'Genres'                                  => 'genre_ids',
 		'Tags'                                    => 'tag_ids',
 		'Images'                                  => 'images',
+		'Gallery Images'                          => 'gallery_images',
 		'Parent'                                  => 'parent_id',
 		'External URL'                            => 'movie_url',
 		'Button text'                             => 'button_text',
@@ -57,6 +58,7 @@ function masvideos_importer_default_english_mappings( $mappings ) {
 		'Related Video'                           => 'related_video_ids',
 		'IMDB ID'								  => 'imdb_id',
 		'TMDB ID' 								  => 'tmdb_id',
+		'Average Rating'                          => 'average_rating',
 	);
 
 	return array_merge( $mappings, $new_mappings );

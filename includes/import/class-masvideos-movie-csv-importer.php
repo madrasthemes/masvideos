@@ -535,6 +535,7 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 			'genre_ids'              => array( $this, 'parse_genres_field' ),
 			'tag_ids'                => array( $this, 'parse_tags_field' ),
 			'images'                 => array( $this, 'parse_images_field' ),
+			'gallery_images'         => array( $this, 'parse_images_field' ),
 			'parent_id'              => array( $this, 'parse_relative_field' ),
 			'movie_choice'           => array( $this, 'parse_skip_field' ),
 			'movie_attachment_id'    => array( $this, 'parse_images_field' ),
@@ -544,6 +545,7 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 			'movie_release_date'     => array( $this, 'parse_date_field' ),
 			'movie_run_time'         => array( $this, 'parse_skip_field' ),
 			'movie_censor_rating'    => array( $this, 'parse_skip_field' ),
+			'average_rating'         => array( $this, 'parse_float_field' ),
 			'menu_order'             => 'intval',
 			'recommended_movie_ids'  => array( $this, 'parse_relative_comma_field' ),
 			'related_video_ids'      => array( $this, 'parse_relative_comma_field' ),
@@ -624,6 +626,15 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 				$data['raw_gallery_image_ids'] = $images;
 			}
 			unset( $data['images'] );
+		}
+
+		// Dedicated gallery_images field merges with any extra URLs from images.
+		if ( isset( $data['gallery_images'] ) ) {
+			if ( ! empty( $data['gallery_images'] ) ) {
+				$existing_gallery              = isset( $data['raw_gallery_image_ids'] ) ? $data['raw_gallery_image_ids'] : array();
+				$data['raw_gallery_image_ids'] = array_merge( $existing_gallery, $data['gallery_images'] );
+			}
+			unset( $data['gallery_images'] );
 		}
 
 		// Status is mapped from a special published field.

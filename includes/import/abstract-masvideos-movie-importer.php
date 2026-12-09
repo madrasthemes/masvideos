@@ -326,6 +326,7 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 			$object = apply_filters( 'masvideos_movie_import_pre_insert_movie_object', $object, $data );
 			$object->save();
 
+			$this->attach_images_to_movie( $object );
 			$this->set_movie_credits( $object, $data );
 
 			do_action( 'masvideos_movie_import_inserted_movie_object', $object, $data );
@@ -359,6 +360,37 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 				$gallery_image_ids[] = $this->get_attachment_id_from_url( $image_id, $movie->get_id() );
 			}
 			$movie->set_gallery_image_ids( $gallery_image_ids );
+		}
+	}
+
+	/**
+	 * Attach uploaded thumbnail and gallery images to the saved movie post.
+	 *
+	 * @param MasVideos_Movie $movie Movie instance.
+	 */
+	protected function attach_images_to_movie( $movie ) {
+		$movie_id = $movie->get_id();
+		if ( ! $movie_id ) {
+			return;
+		}
+
+		$attachment_ids = $movie->get_gallery_image_ids( 'edit' );
+		$image_id       = $movie->get_image_id( 'edit' );
+
+		if ( $image_id ) {
+			$attachment_ids[] = $image_id;
+		}
+
+		foreach ( array_unique( array_filter( array_map( 'absint', $attachment_ids ) ) ) as $attachment_id ) {
+			$attachment = get_post( $attachment_id );
+			if ( $attachment && 'attachment' === $attachment->post_type && 0 === (int) $attachment->post_parent ) {
+				wp_update_post(
+					array(
+						'ID'          => $attachment_id,
+						'post_parent' => $movie_id,
+					)
+				);
+			}
 		}
 	}
 
