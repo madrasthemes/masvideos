@@ -40,6 +40,9 @@ class MasVideos_Post_Data {
         // Meta cache flushing.
         add_action( 'updated_post_meta', array( __CLASS__, 'flush_object_meta_cache' ), 10, 4 );
         add_action( 'updated_order_item_meta', array( __CLASS__, 'flush_object_meta_cache' ), 10, 4 );
+
+        // Sync person credits when a movie or TV show is permanently deleted.
+        add_action( 'before_delete_post', array( __CLASS__, 'sync_person_credits_on_delete' ) );
     }
 
     /**
@@ -309,6 +312,63 @@ class MasVideos_Post_Data {
      */
     public static function flush_object_meta_cache( $meta_id, $object_id, $meta_key, $meta_value ) {
         MasVideos_Cache_Helper::incr_cache_prefix( 'object_' . $object_id );
+    }
+
+    /**
+     * Remove a permanently deleted movie or TV show ID from associated persons' credits.
+     *
+     * @param int $post_id Post ID being permanently deleted.
+     */
+    public static function sync_person_credits_on_delete( $post_id ) {
+        $post_type = get_post_type( $post_id );
+
+        if ( 'movie' === $post_type ) {
+            $movie = masvideos_get_movie( $post_id );
+            if ( $movie && is_a( $movie, 'MasVideos_Movie' ) ) {
+                self::remove_credit_from_persons( $post_id, $movie->get_cast( 'edit' ), 'movie_cast' );
+                self::remove_credit_from_persons( $post_id, $movie->get_crew( 'edit' ), 'movie_crew' );
+            }
+        } elseif ( 'tv_show' === $post_type ) {
+            $tv_show = masvideos_get_tv_show( $post_id );
+            if ( $tv_show && is_a( $tv_show, 'MasVideos_TV_Show' ) ) {
+                self::remove_credit_from_persons( $post_id, $tv_show->get_cast( 'edit' ), 'tv_show_cast' );
+                self::remove_credit_from_persons( $post_id, $tv_show->get_crew( 'edit' ), 'tv_show_crew' );
+            }
+        }
+    }
+
+    /**
+     * Remove a credit ID from each person listed in a cast or crew array.
+     *
+     * @param int    $credit_id  Movie or TV show ID to remove.
+     * @param array  $items      Cast or crew entries containing 'id' keys.
+     * @param string $credit_key Person credit prop key (movie_cast, movie_crew, tv_show_cast, tv_show_crew).
+     */
+    private static function remove_credit_from_persons( $credit_id, $items, $credit_key ) {
+        if ( empty( $items ) || ! is_array( $items ) ) {
+            return;
+        }
+
+        $credit_id  = absint( $credit_id );
+        $person_ids = array_unique( array_filter( array_map( 'absint', wp_list_pluck( $items, 'id' ) ) ) );
+
+        foreach ( $person_ids as $person_id ) {
+            $person = masvideos_get_person( $person_id );
+            if ( ! $person || ! is_a( $person, 'MasVideos_Person' ) ) {
+                continue;
+            }
+
+            $credits = $person->{"get_{$credit_key}"}( 'edit' );
+            if ( empty( $credits ) || ! is_array( $credits ) ) {
+                continue;
+            }
+
+            $updated_credits = array_values( array_diff( array_map( 'absint', $credits ), array( $credit_id ) ) );
+            if ( count( $updated_credits ) !== count( $credits ) ) {
+                $person->{"set_{$credit_key}"}( $updated_credits );
+                $person->save();
+            }
+        }
     }
 }
 
