@@ -195,9 +195,10 @@ class MasVideos_TMDB_Importer_Controller {
         check_admin_referer( 'masvideos-tmdb-fetch-data' );
 
         $api_key  = get_option( 'masvideos_tmdb_api', '' );
-        $language = isset( $_POST['masvideos-tmdb-language'] )
-            ? str_replace( '_', '-', masvideos_clean( wp_unslash( $_POST['masvideos-tmdb-language'] ) ) )
-            : 'en';
+        $raw_lang = isset( $_POST['masvideos-tmdb-language'] )
+            ? masvideos_clean( wp_unslash( $_POST['masvideos-tmdb-language'] ) )
+            : '';
+        $language = $this->normalize_tmdb_language( $raw_lang );
 
         $type     = isset( $_POST['masvideos-tmdb-type'] ) ? masvideos_clean( wp_unslash( $_POST['masvideos-tmdb-type'] ) ) : '';
         $page     = isset( $_POST['masvideos-tmdb-page-number'] ) ? absint( $_POST['masvideos-tmdb-page-number'] ) : 1;
@@ -491,6 +492,35 @@ class MasVideos_TMDB_Importer_Controller {
         exit;
     }
 
+    /**
+     * Normalize a WordPress locale string into a TMDB-compatible language tag.
+     *
+     * WordPress locales can be empty (for default en_US in wp_dropdown_languages()),
+     * use underscores (e.g. `de_DE`), or include variant suffixes (e.g. `de_DE_formal`,
+     * `de_CH_informal`, `pt_PT_ao90`) that TMDB rejects and falls back to English for.
+     *
+     * @param string $locale Raw locale value from the importer form.
+     * @return string TMDB-compatible language code (e.g. `en`, `de-DE`).
+     */
+    protected function normalize_tmdb_language( $locale ) {
+        $locale = trim( (string) $locale );
+        if ( '' === $locale ) {
+            return 'en';
+        }
+
+        $parts = array_values( array_filter( explode( '_', str_replace( '-', '_', $locale ) ) ) );
+        if ( empty( $parts ) ) {
+            return 'en';
+        }
+
+        // Keep at most <language>-<region> (e.g. de_DE_formal -> de-DE) since TMDB ignores 3+ subtag variants.
+        $parts = array_slice( $parts, 0, 2 );
+        if ( 2 === count( $parts ) && strlen( $parts[1] ) > 2 ) {
+            return $parts[0];
+        }
+
+        return implode( '-', $parts );
+    }
 
     /**
      * Generate movie data array for CSV.
