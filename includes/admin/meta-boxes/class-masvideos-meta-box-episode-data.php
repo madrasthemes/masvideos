@@ -225,6 +225,7 @@ class MasVideos_Meta_Box_Episode_Data {
         $classname    = MasVideos_Episode_Factory::get_episode_classname( $post_id );
         $episode      = new $classname( $post_id );
         $attributes   = self::prepare_attributes();
+        $sources      = self::prepare_sources();
 
         $errors = $episode->set_props(
             array(
@@ -242,6 +243,7 @@ class MasVideos_Meta_Box_Episode_Data {
                 'imdb_id'                     => isset( $_POST['_imdb_id'] ) ? masvideos_clean( wp_unslash( $_POST['_imdb_id'] ) ) : null,
                 'tmdb_id'                     => isset( $_POST['_tmdb_id'] ) ? masvideos_clean( wp_unslash( $_POST['_tmdb_id'] ) ) : null,
                 'attributes'                  => $attributes,
+                'sources'                     => $sources,
             )
         );
 
