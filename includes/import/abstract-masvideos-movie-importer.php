@@ -88,6 +88,13 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 	protected $start_time = 0;
 
 	/**
+	 * Attachment IDs newly uploaded during the current item before save.
+	 *
+	 * @var array
+	 */
+	protected $uploaded_attachment_ids = array();
+
+	/**
 	 * Get file raw headers.
 	 *
 	 * @return array
@@ -277,6 +284,7 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 	 */
 	protected function process_item( $data ) {
 		try {
+			$this->uploaded_attachment_ids = array();
 			do_action( 'masvideos_movie_import_before_process_item', $data );
 
 			// Get movie ID from TMDB ID if created during the importation.
@@ -364,24 +372,20 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 	}
 
 	/**
-	 * Attach uploaded thumbnail and gallery images to the saved movie post.
+	 * Attach newly uploaded thumbnail and gallery images to the saved movie post.
 	 *
 	 * @param MasVideos_Movie $movie Movie instance.
 	 */
 	protected function attach_images_to_movie( $movie ) {
-		$movie_id = $movie->get_id();
-		if ( ! $movie_id ) {
+		$movie_id       = $movie->get_id();
+		$attachment_ids = array_unique( array_filter( array_map( 'absint', $this->uploaded_attachment_ids ) ) );
+		$this->uploaded_attachment_ids = array();
+
+		if ( ! $movie_id || empty( $attachment_ids ) ) {
 			return;
 		}
 
-		$attachment_ids = $movie->get_gallery_image_ids( 'edit' );
-		$image_id       = $movie->get_image_id( 'edit' );
-
-		if ( $image_id ) {
-			$attachment_ids[] = $image_id;
-		}
-
-		foreach ( array_unique( array_filter( array_map( 'absint', $attachment_ids ) ) ) as $attachment_id ) {
+		foreach ( $attachment_ids as $attachment_id ) {
 			$attachment = get_post( $attachment_id );
 			if ( $attachment && 'attachment' === $attachment->post_type && 0 === (int) $attachment->post_parent ) {
 				wp_update_post(
@@ -658,6 +662,10 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 
 			// Save attachment source for future reference.
 			update_post_meta( $id, '_masvideos_attachment_source', $url );
+
+			if ( ! $movie_id ) {
+				$this->uploaded_attachment_ids[] = absint( $id );
+			}
 		}
 
 		if ( ! $id ) {

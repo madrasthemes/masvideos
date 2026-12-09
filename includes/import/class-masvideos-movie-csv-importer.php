@@ -632,7 +632,7 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 		if ( isset( $data['gallery_images'] ) ) {
 			if ( ! empty( $data['gallery_images'] ) ) {
 				$existing_gallery              = isset( $data['raw_gallery_image_ids'] ) ? $data['raw_gallery_image_ids'] : array();
-				$data['raw_gallery_image_ids'] = array_merge( $existing_gallery, $data['gallery_images'] );
+				$data['raw_gallery_image_ids'] = array_values( array_unique( array_merge( $existing_gallery, $data['gallery_images'] ) ) );
 			}
 			unset( $data['gallery_images'] );
 		}

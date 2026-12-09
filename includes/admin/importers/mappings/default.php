@@ -59,6 +59,7 @@ function masvideos_importer_default_english_mappings( $mappings ) {
 		'IMDB ID'								  => 'imdb_id',
 		'TMDB ID' 								  => 'tmdb_id',
 		'Average Rating'                          => 'average_rating',
+		'vote_average'                            => 'average_rating',
 	);
 
 	return array_merge( $mappings, $new_mappings );

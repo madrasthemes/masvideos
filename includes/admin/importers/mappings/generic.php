@@ -23,7 +23,6 @@ function masvideos_importer_generic_mappings( $mappings ) {
 		__( 'Video Title', 'masvideos' )   => 'name',
 		__( 'Movie Title', 'masvideos' )   => 'name',
 		__( 'Menu order', 'masvideos' )    => 'menu_order',
-		'vote_average'                     => 'average_rating',
 	);
 
 	return array_merge( $mappings, $generic_mappings );

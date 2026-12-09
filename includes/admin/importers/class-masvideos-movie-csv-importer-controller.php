@@ -516,7 +516,9 @@ class MasVideos_Movie_CSV_Importer_Controller {
 					__( 'Movie Release Date', 'masvideos' )        => 'movie_release_date',
 					__( 'Movie Run Time', 'masvideos' )            => 'movie_run_time',
 					__( 'Movie Censor Rating', 'masvideos' )       => 'movie_censor_rating',
+					// Sets initial _masvideos_average_rating until recalculated by user reviews.
 					__( 'Average Rating', 'masvideos' )            => 'average_rating',
+					'vote_average'                                 => 'average_rating',
 					__( 'Recommended Movie', 'masvideos' )         => 'recommended_movie_ids',
 					__( 'Related Video', 'masvideos' )             => 'related_video_ids',
 					__( 'IMDB ID', 'masvideos' )                   => 'imdb_id',
