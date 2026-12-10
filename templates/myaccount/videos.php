@@ -86,6 +86,14 @@ do_action( 'masvideos_before_account_videos', $has_videos ); ?>
         </div>
     <?php endif; ?>
 
+    <?php if ( current_user_can( apply_filters( 'masvideos_frontend_create_video_capability', 'edit_videos' ) ) ) : ?>
+        <p class="masvideos-account-upload-video">
+            <a class="masvideos-Button button" href="<?php echo esc_url( apply_filters( 'masvideos_account_videos_upload_redirect', masvideos_get_page_permalink( 'upload_video' ) ) ); ?>">
+                <?php esc_html_e( 'Upload videos', 'masvideos' ); ?>
+            </a>
+        </p>
+    <?php endif; ?>
+
 <?php else : ?>
     <div class="masvideos-message masvideos-message--info masvideos-Message masvideos-Message--info masvideos-info">
         <a class="masvideos-Button button" href="<?php echo esc_url( apply_filters( 'masvideos_account_videos_upload_redirect', masvideos_get_page_permalink( 'upload_video' ) ) ); ?>">

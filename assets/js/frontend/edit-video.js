@@ -5,8 +5,10 @@
         /*===================================================================================*/
         /*  MasVideos Select2
         /*===================================================================================*/
-        $( '.masvideos-select2' ).selectWoo();
-        $( '.masvideos-select2-tags' ).selectWoo( { tags: true } )
+        if ( $.fn.selectWoo ) {
+            $( '.masvideos-select2' ).selectWoo();
+            $( '.masvideos-select2-tags' ).selectWoo( { tags: true } );
+        }
     } );
 
     // Uploading Image
@@ -16,17 +18,12 @@
 
     $(document).on( 'click', '.masvideos_upload_image_button', function( event ){
         var $this = $(this);
-        var current_block = $(this).parents('.form-field').attr('id');
-
-        if( typeof file_frame == 'undefined' ) {
-            var file_frame;
-        }
+        var $container = $this.closest('.form-row, .form-field');
+        var file_frame;
 
         event.preventDefault();
 
-        // If the media frame already exists, reopen it.
-        if ( file_frame ) {
-            file_frame.open();
+        if ( typeof wp === 'undefined' || ! wp.media ) {
             return;
         }
 
@@ -46,9 +43,9 @@
         file_frame.on( 'select', function() {
             var attachment = file_frame.state().get('selection').first().toJSON();
 
-            $('#'+current_block+' .upload_image_id').val( attachment.id );
-            $('#'+current_block+' img.upload_image_preview').attr('src', attachment.url );
-            $('#'+current_block+' .masvideos_remove_image_button').show();
+            $container.find('.upload_image_id').val( attachment.id );
+            $container.find('img.upload_image_preview').attr('src', attachment.url );
+            $container.find('.masvideos_remove_image_button').show();
             $this.closest( '.widget-inside' ).find( '.widget-control-save' ).prop( 'disabled', false );
         });
 
@@ -59,11 +56,11 @@
     //Remove Image
     $(document).on( 'click', '.masvideos_remove_image_button', function( event ){
         var $this = $(this);
-        var current_block = $(this).parents('.form-field').attr('id');
+        var $container = $this.closest('.form-row, .form-field');
 
-        $('#'+current_block+' img.upload_image_preview').attr('src', $('#'+current_block+' img.upload_image_preview').data('placeholder-src'));
-        $('#'+current_block+' .upload_image_id').val('');
-        $('#'+current_block+' .masvideos_remove_image_button').hide();
+        $container.find('img.upload_image_preview').attr('src', $container.find('img.upload_image_preview').data('placeholder-src'));
+        $container.find('.upload_image_id').val('');
+        $container.find('.masvideos_remove_image_button').hide();
         $this.closest( '.widget-inside' ).find( '.widget-control-save' ).prop( 'disabled', false );
 
         return false;
@@ -122,32 +119,34 @@
     });
 
     // Video Gallery Image ordering.
-    $video_images.sortable({
-        items: 'li.image',
-        cursor: 'move',
-        scrollSensitivity: 40,
-        forcePlaceholderSize: true,
-        forceHelperSize: false,
-        helper: 'clone',
-        opacity: 0.65,
-        placeholder: 'masvideos-metabox-sortable-placeholder',
-        start: function( event, ui ) {
-            ui.item.css( 'background-color', '#f6f6f6' );
-        },
-        stop: function( event, ui ) {
-            ui.item.removeAttr( 'style' );
-        },
-        update: function() {
-            var attachment_ids = '';
+    if ( $video_images.length && $.fn.sortable ) {
+        $video_images.sortable({
+            items: 'li.image',
+            cursor: 'move',
+            scrollSensitivity: 40,
+            forcePlaceholderSize: true,
+            forceHelperSize: false,
+            helper: 'clone',
+            opacity: 0.65,
+            placeholder: 'masvideos-metabox-sortable-placeholder',
+            start: function( event, ui ) {
+                ui.item.css( 'background-color', '#f6f6f6' );
+            },
+            stop: function( event, ui ) {
+                ui.item.removeAttr( 'style' );
+            },
+            update: function() {
+                var attachment_ids = '';
 
-            $( '.video_images_container' ).find( 'ul li.image' ).css( 'cursor', 'default' ).each( function() {
-                var attachment_id = $( this ).attr( 'data-attachment_id' );
-                attachment_ids = attachment_ids + attachment_id + ',';
-            });
+                $( '.video_images_container' ).find( 'ul li.image' ).css( 'cursor', 'default' ).each( function() {
+                    var attachment_id = $( this ).attr( 'data-attachment_id' );
+                    attachment_ids = attachment_ids + attachment_id + ',';
+                });
 
-            $image_gallery_ids.val( attachment_ids );
-        }
-    });
+                $image_gallery_ids.val( attachment_ids );
+            }
+        });
+    }
 
     // Remove Video Gallery Images.
     $( '.video_images_container' ).on( 'click', 'a.delete', function() {
@@ -176,23 +175,18 @@
 
     $(document).on( 'click', '.masvideos_upload_video_button', function( event ){
         var $this = $(this);
-        var current_block = $(this).parents('.form-field').attr('id');
-
-        if( typeof file_frame == 'undefined' ) {
-            var file_frame;
-        }
+        var $container = $this.closest('.form-row, .form-field');
+        var file_frame;
 
         event.preventDefault();
 
-        // If the media frame already exists, reopen it.
-        if ( file_frame ) {
-            file_frame.open();
+        if ( typeof wp === 'undefined' || ! wp.media ) {
             return;
         }
 
         // Create the media frame.
         file_frame = wp.media.frames.downloadable_file = wp.media({
-            title: 'Choose an video',
+            title: 'Choose a video',
             button: {
                 text: 'Use video',
             },
@@ -202,12 +196,22 @@
             multiple: false
         });
 
-        // When an video is selected, run a callback.
+        // When a video is selected, run a callback.
         file_frame.on( 'select', function() {
             var attachment = file_frame.state().get('selection').first().toJSON();
+            var $uploadInput = $container.find('.upload_video_id');
 
-            $('#'+current_block+' .upload_video_id').val( attachment.id );
-            $('#'+current_block+' .masvideos_remove_video_button').show();
+            $uploadInput.val( attachment.id );
+            $container.find('div.wp-video').remove();
+            if ( attachment.url ) {
+                var $preview = $('<div class="wp-video"></div>').append(
+                    $('<video controls="controls" preload="metadata" style="max-width:100%;"></video>').append(
+                        $('<source>').attr('src', attachment.url)
+                    )
+                );
+                $preview.insertBefore( $uploadInput );
+            }
+            $container.find('.masvideos_remove_video_button').show();
             $this.closest( '.widget-inside' ).find( '.widget-control-save' ).prop( 'disabled', false );
         });
 
@@ -218,11 +222,11 @@
     // Remove Video
     $(document).on( 'click', '.masvideos_remove_video_button', function( event ){
         var $this = $(this);
-        var current_block = $(this).parents('.form-field').attr('id');
+        var $container = $this.closest('.form-row, .form-field');
 
-        $('#'+current_block+' div.wp-video').remove();
-        $('#'+current_block+' .upload_video_id').val('');
-        $('#'+current_block+' .masvideos_remove_video_button').hide();
+        $container.find('div.wp-video').remove();
+        $container.find('.upload_video_id').val('');
+        $container.find('.masvideos_remove_video_button').hide();
         $this.closest( '.widget-inside' ).find( '.widget-control-save' ).prop( 'disabled', false );
 
         return false;
@@ -230,11 +234,10 @@
 
     // Upload Video Choice
     $( '.edit-video-form #video_choice' ).on( 'change', function() {
-        
-        var shortcode_select = $(this).val(), 
+        var shortcode_select = $(this).val(),
             $masvideos_wp_shortcode = $(this).parents( '.edit-video-form' );
 
-        $masvideos_wp_shortcode.find( '.form-field' ).hide();
+        $masvideos_wp_shortcode.find( '.form-field.hide, .form-field[class*="show_if_"]' ).hide();
         $masvideos_wp_shortcode.find( '.show_if_' + shortcode_select ).show();
     }).change();
 
