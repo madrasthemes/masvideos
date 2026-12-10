@@ -237,7 +237,7 @@ class MasVideos_Frontend_Scripts {
             ),
             'masvideos-edit-video'          => array(
                 'src'     => self::get_asset_url( 'assets/js/frontend/edit-video' . $suffix . '.js' ),
-                'deps'    => array( 'jquery' ),
+                'deps'    => array( 'jquery', 'jquery-ui-sortable', 'selectWoo' ),
                 'version' => MASVIDEOS_VERSION,
             ),
         );
