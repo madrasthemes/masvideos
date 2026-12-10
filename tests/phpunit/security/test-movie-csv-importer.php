@@ -235,9 +235,13 @@ class MasVideos_Test_Movie_CSV_Importer extends MasVideos_Unit_Test_Case {
 			)
 		);
 
-		$results  = $importer->import();
+		$results = $importer->import();
+		$this->assertEmpty( $results['failed'], wp_json_encode( $results ) );
+		$this->assertCount( 1, $results['imported'], wp_json_encode( $results ) );
 		$movie_id = $results['imported'][0];
-		$movie    = masvideos_get_movie( $movie_id );
+		$this->assertGreaterThan( 0, $movie_id );
+		$movie = masvideos_get_movie( $movie_id );
+		$this->assertInstanceOf( 'MasVideos_Movie', $movie );
 		$this->assertSame( '7.2', (string) $movie->get_average_rating( 'edit' ) );
 
 		// Updating with an empty vote_average cell preserves existing 7.2 rating.
