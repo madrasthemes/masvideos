@@ -649,6 +649,11 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 			unset( $data['published'] );
 		}
 
+		// Do not overwrite an existing rating (or pass '' to round()) when the cell is empty.
+		if ( isset( $data['average_rating'] ) && '' === $data['average_rating'] ) {
+			unset( $data['average_rating'] );
+		}
+
 		// Handle special column names which span multiple columns.
 		$cast = array();
 		$crew = array();
