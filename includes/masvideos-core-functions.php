@@ -396,7 +396,7 @@ function masvideos_current_user_can_read_playlist( $id, $expected_type ) {
  */
 function masvideos_get_rounding_precision() {
     $precision = masvideos_get_price_decimals() + 2;
-    if ( absint( MASVIDEOS_ROUNDING_PRECISION ) > $precision ) {
+    if ( defined( 'MASVIDEOS_ROUNDING_PRECISION' ) && absint( MASVIDEOS_ROUNDING_PRECISION ) > $precision ) {
         $precision = absint( MASVIDEOS_ROUNDING_PRECISION );
     }
     return $precision;
