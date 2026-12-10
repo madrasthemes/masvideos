@@ -29,9 +29,6 @@ class MasVideos_Test_Movie_CSV_Importer extends MasVideos_Unit_Test_Case {
 		if ( ! class_exists( 'MasVideos_Movie_CSV_Importer', false ) ) {
 			include_once MASVIDEOS_ABSPATH . 'includes/import/class-masvideos-movie-csv-importer.php';
 		}
-		if ( ! function_exists( 'masvideos_importer_generic_mappings' ) ) {
-			include_once MASVIDEOS_ABSPATH . 'includes/admin/importers/mappings/mappings.php';
-		}
 	}
 
 	/**
@@ -206,11 +203,7 @@ class MasVideos_Test_Movie_CSV_Importer extends MasVideos_Unit_Test_Case {
 	 * parses floats while leaving empty cells untouched.
 	 */
 	public function test_average_rating_mapping_and_parsing() {
-		// Generic mappings should not include vote_average for TV shows or videos.
-		$generic = masvideos_importer_generic_mappings( array() );
-		$this->assertArrayNotHasKey( 'vote_average', $generic );
-
-		// Movie controller auto-maps vote_average and Average Rating.
+		// Movie controller auto-maps vote_average and Average Rating (also loads mappings.php).
 		$controller = new MasVideos_Movie_CSV_Importer_Controller();
 		$method     = new ReflectionMethod( $controller, 'auto_map_columns' );
 		$method->setAccessible( true );
@@ -218,6 +211,10 @@ class MasVideos_Test_Movie_CSV_Importer extends MasVideos_Unit_Test_Case {
 
 		$this->assertSame( 'average_rating', $mapped['vote_average'] );
 		$this->assertSame( 'average_rating', $mapped['average rating'] );
+
+		// Generic mappings should not include vote_average for TV shows or videos.
+		$generic = masvideos_importer_generic_mappings( array() );
+		$this->assertArrayNotHasKey( 'vote_average', $generic );
 
 		// Importing sets average_rating from float, and empty cell does not overwrite with 0.
 		$csv = $this->create_csv(
