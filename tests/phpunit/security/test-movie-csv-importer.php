@@ -29,6 +29,9 @@ class MasVideos_Test_Movie_CSV_Importer extends MasVideos_Unit_Test_Case {
 		if ( ! class_exists( 'MasVideos_Movie_CSV_Importer', false ) ) {
 			include_once MASVIDEOS_ABSPATH . 'includes/import/class-masvideos-movie-csv-importer.php';
 		}
+		if ( ! function_exists( 'masvideos_importer_generic_mappings' ) ) {
+			include_once MASVIDEOS_ABSPATH . 'includes/admin/importers/mappings/mappings.php';
+		}
 	}
 
 	/**
