@@ -69,6 +69,9 @@ class MasVideos_Template_Loader {
         if ( self::$theme_support ) {
             add_filter( 'template_include', array( __CLASS__, 'template_loader' ) );
             add_filter( 'comments_template', array( __CLASS__, 'comments_template_loader' ) );
+        } else {
+            // Unsupported themes.
+            add_action( 'template_redirect', array( __CLASS__, 'unsupported_theme_init' ) );
         }
     }
 
@@ -332,6 +335,75 @@ class MasVideos_Template_Loader {
                 return trailingslashit( $dir ) . $file_name;
             }
         }
+    }
+
+    /**
+     * Unsupported theme compatibility methods.
+     */
+
+    /**
+     * Hook in methods to enhance the unsupported theme experience on pages.
+     *
+     * @since 1.0.0
+     */
+    public static function unsupported_theme_init() {
+        $supported_post_types = array(
+            'video',
+            'movie',
+            'episode',
+            'tv_show',
+            'person',
+            'video_playlist',
+            'movie_playlist',
+            'tv_show_playlist',
+        );
+
+        if ( is_singular( $supported_post_types ) ) {
+            add_filter( 'the_content', array( __CLASS__, 'unsupported_theme_single_content_filter' ) );
+
+            // Remove duplicate single titles since unsupported themes render the post title.
+            remove_action( 'masvideos_single_person_summary', 'masvideos_template_single_person_title', 50 );
+            remove_action( 'masvideos_single_episode_summary', 'masvideos_template_single_episode_title', 5 );
+            remove_action( 'masvideos_single_tv_show_summary', 'masvideos_template_single_tv_show_title', 5 );
+            remove_action( 'masvideos_single_video_summary', 'masvideos_template_single_video_title', 5 );
+            remove_action( 'masvideos_single_movie_summary', 'masvideos_template_single_movie_title', 5 );
+            remove_action( 'masvideos_single_tv_show_playlist_summary', 'masvideos_template_single_tv_show_playlist_title', 10 );
+            remove_action( 'masvideos_single_video_playlist_summary', 'masvideos_template_single_video_playlist_title', 10 );
+            remove_action( 'masvideos_single_movie_playlist_summary', 'masvideos_template_single_movie_playlist_title', 10 );
+        }
+    }
+
+    /**
+     * Filter the_content to render MasVideos single templates on unsupported themes.
+     *
+     * @param string $content Post content.
+     * @return string
+     */
+    public static function unsupported_theme_single_content_filter( $content ) {
+        global $wp_query;
+
+        if ( ! is_main_query() || ! in_the_loop() || ! $wp_query->is_singular() ) {
+            return $content;
+        }
+
+        $post_type = get_post_type();
+        if ( ! $post_type ) {
+            return $content;
+        }
+
+        // Remove filter to prevent infinite recursion when the template calls the_content().
+        remove_filter( 'the_content', array( __CLASS__, 'unsupported_theme_single_content_filter' ) );
+
+        $slug = 'single-' . str_replace( '_', '-', $post_type );
+
+        ob_start();
+        masvideos_get_template_part( 'content', $slug );
+        $output = ob_get_clean();
+
+        // Re-attach in case another loop runs on the same request.
+        add_filter( 'the_content', array( __CLASS__, 'unsupported_theme_single_content_filter' ) );
+
+        return $output ? $output : $content;
     }
 }
 
