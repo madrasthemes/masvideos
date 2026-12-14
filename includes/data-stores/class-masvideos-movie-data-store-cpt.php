@@ -619,7 +619,7 @@ class MasVideos_Movie_Data_Store_CPT extends MasVideos_Data_Store_WP implements 
                         continue;
 
                     } elseif ( $attribute->is_taxonomy() ) {
-                        wp_set_object_terms( $movie->get_id(), wp_list_pluck( $attribute->get_terms(), 'term_id' ), $attribute->get_name() );
+                        wp_set_object_terms( $movie->get_id(), wp_list_pluck( (array) $attribute->get_terms(), 'term_id' ), $attribute->get_name() );
                     } else {
                         $value = masvideos_implode_text_attributes( $attribute->get_options() );
                     }
