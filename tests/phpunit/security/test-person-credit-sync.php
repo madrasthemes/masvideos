@@ -97,7 +97,7 @@ class MasVideos_Test_Person_Credit_Sync extends MasVideos_Unit_Test_Case {
 		$this->assertSame( array( $second, $first ), masvideos_get_valid_person_credit_ids( $ids, 'movie' ) );
 		$this->assertLessThanOrEqual( 1, $wpdb->num_queries - $before );
 		$before = $wpdb->num_queries;
-		$this->assertSame( array( $first, $second ), masvideos_get_valid_person_credit_ids( array_reverse( $ids ), 'movie' ) );
+		$this->assertSame( array( $first, $second ), masvideos_get_valid_person_credit_ids( array( $first, $deleted, $second, $first ), 'movie' ) );
 		$this->assertSame( $before, $wpdb->num_queries );
 		$this->assertSame( array( $show ), masvideos_get_valid_person_credit_ids( $ids, 'tv_show' ) );
 	}
