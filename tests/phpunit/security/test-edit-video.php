@@ -284,4 +284,59 @@ class MasVideos_Test_Edit_Video extends MasVideos_Unit_Test_Case {
 		$this->assertSame( 'Legit Upload', $video->post_title );
 		$this->assertNotSame( 'publish', $video->post_status );
 	}
+
+	public function test_existing_attachment_does_not_override_explicit_video_method() {
+		$owner = $this->make_user( 'contributor' );
+		wp_set_current_user( $owner );
+		$id = $this->make_video( $owner, 'draft' );
+		$fields = array(
+			'id'                  => $id,
+			'video_attachment_id' => '123',
+			'video_url_link'      => 'https://example.org/movie.mp4',
+			'video_embed_content' => '<iframe src="https://www.youtube.com/embed/abc"></iframe>',
+		);
+		foreach ( array( 'video_file', 'video_url', 'video_embed' ) as $method ) {
+			$this->assertNotNull( $this->attempt_edit( $fields + array( 'video_choice' => $method ) ) );
+			$this->assertSame( $method, get_post_meta( $id, '_video_choice', true ) );
+			$this->assertSame( '123', get_post_meta( $id, '_video_attachment_id', true ) );
+		}
+
+		// Legacy submission with an attachment and no method.
+		$this->assertNotNull( $this->attempt_edit( $fields ) );
+		$this->assertSame( 'video_file', get_post_meta( $id, '_video_choice', true ) );
+	}
+
+	public function test_account_upload_link_respects_capability_with_and_without_videos() {
+		foreach ( array( 'contributor' => 1, 'subscriber' => 0 ) as $role => $expected ) {
+			$user = $this->make_user( $role );
+			wp_set_current_user( $user );
+			$user_videos = (object) array(
+				'videos'        => array( $this->make_video( $user, 'draft' ) ),
+				'max_num_pages' => 1,
+			);
+			foreach ( array( false, true ) as $has_videos ) {
+				ob_start();
+				include MASVIDEOS_ABSPATH . 'templates/myaccount/videos.php';
+				$html = ob_get_clean();
+				$this->assertSame( $expected, substr_count( $html, esc_html__( 'Upload videos', 'masvideos' ) ), $role );
+			}
+		}
+	}
+
+	public function test_upload_shortcode_enqueues_media_outside_upload_page() {
+		wp_set_current_user( $this->make_user( 'contributor' ) );
+		$this->go_to( home_url( '/' ) );
+		$this->assertFalse( masvideos_is_video_upload_page() );
+		MasVideos_Frontend_Scripts::load_scripts();
+		wp_dequeue_script( 'masvideos-edit-video' );
+		wp_dequeue_script( 'selectWoo' );
+		wp_dequeue_style( 'select2' );
+		$html = do_shortcode( '[mas_upload_video]' );
+		$this->assertStringContainsString( 'edit-video-form', $html );
+		$this->assertTrue( wp_script_is( 'media-editor' ) );
+		$this->assertTrue( wp_script_is( 'masvideos-edit-video' ) );
+		$this->assertTrue( wp_script_is( 'selectWoo' ) );
+		$this->assertTrue( wp_style_is( 'select2' ) );
+		$this->assertContains( 'jquery-ui-sortable', wp_scripts()->registered['masvideos-edit-video']->deps );
+	}
 }

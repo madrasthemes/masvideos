@@ -237,7 +237,7 @@ class MasVideos_Frontend_Scripts {
             ),
             'masvideos-edit-video'          => array(
                 'src'     => self::get_asset_url( 'assets/js/frontend/edit-video' . $suffix . '.js' ),
-                'deps'    => array( 'jquery' ),
+                'deps'    => array( 'jquery', 'jquery-ui-sortable', 'selectWoo' ),
                 'version' => MASVIDEOS_VERSION,
             ),
         );
@@ -386,6 +386,11 @@ class MasVideos_Frontend_Scripts {
                 $params = array(
                     'ajax_url'                  => MasVideos()->ajax_url(),
                     'masvideos_ajax_url'        => MasVideos_AJAX::get_endpoint( '%%endpoint%%' ),
+                );
+                break;
+            case 'masvideos-edit-video':
+                $params = array(
+                    'media_unavailable' => __( 'The media uploader is unavailable. Refresh the page and try again.', 'masvideos' ),
                 );
                 break;
             case 'masvideos-single-episode':
