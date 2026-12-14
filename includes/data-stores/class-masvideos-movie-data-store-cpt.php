@@ -619,7 +619,19 @@ class MasVideos_Movie_Data_Store_CPT extends MasVideos_Data_Store_WP implements 
                         continue;
 
                     } elseif ( $attribute->is_taxonomy() ) {
-                        wp_set_object_terms( $movie->get_id(), wp_list_pluck( $attribute->get_terms(), 'term_id' ), $attribute->get_name() );
+                        $taxonomy = $attribute->get_name();
+                        $terms    = $attribute->get_terms();
+                        // An empty option list can clear terms. Failed lookups must never do so.
+                        if ( ! is_array( $terms ) || ! is_object_in_taxonomy( 'movie', $taxonomy ) || count( $terms ) !== count( $attribute->get_options() ) ) {
+                            $error = new WP_Error( 'masvideos_invalid_movie_attribute', __( 'Could not resolve the movie attribute terms.', 'masvideos' ) );
+                            do_action( 'masvideos_movie_attribute_error', $error, $movie );
+                            return;
+                        }
+                        $result = wp_set_object_terms( $movie->get_id(), wp_list_pluck( $terms, 'term_id' ), $taxonomy );
+                        if ( is_wp_error( $result ) ) {
+                            do_action( 'masvideos_movie_attribute_error', $result, $movie );
+                            return;
+                        }
                     } else {
                         $value = masvideos_implode_text_attributes( $attribute->get_options() );
                     }
