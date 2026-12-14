@@ -388,6 +388,11 @@ class MasVideos_Frontend_Scripts {
                     'masvideos_ajax_url'        => MasVideos_AJAX::get_endpoint( '%%endpoint%%' ),
                 );
                 break;
+            case 'masvideos-edit-video':
+                $params = array(
+                    'media_unavailable' => __( 'The media uploader is unavailable. Refresh the page and try again.', 'masvideos' ),
+                );
+                break;
             case 'masvideos-single-episode':
                 $params = array(
                     'i18n_required_rating_text' => esc_attr__( 'Please select a rating', 'masvideos' ),

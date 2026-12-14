@@ -13,14 +13,16 @@
  * the readme will list any important changes.
  *
  * @package MasVideos/Templates
- * @version 1.0.0
+ * @version 1.3.7
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-do_action( 'masvideos_before_account_videos', $has_videos ); ?>
+do_action( 'masvideos_before_account_videos', $has_videos );
+$can_upload = current_user_can( apply_filters( 'masvideos_frontend_create_video_capability', 'edit_videos' ) );
+?>
 
 <?php if ( $has_videos ) : ?>
 
@@ -86,7 +88,7 @@ do_action( 'masvideos_before_account_videos', $has_videos ); ?>
         </div>
     <?php endif; ?>
 
-    <?php if ( current_user_can( apply_filters( 'masvideos_frontend_create_video_capability', 'edit_videos' ) ) ) : ?>
+    <?php if ( $can_upload ) : ?>
         <p class="masvideos-account-upload-video">
             <a class="masvideos-Button button" href="<?php echo esc_url( apply_filters( 'masvideos_account_videos_upload_redirect', masvideos_get_page_permalink( 'upload_video' ) ) ); ?>">
                 <?php esc_html_e( 'Upload videos', 'masvideos' ); ?>
@@ -96,9 +98,11 @@ do_action( 'masvideos_before_account_videos', $has_videos ); ?>
 
 <?php else : ?>
     <div class="masvideos-message masvideos-message--info masvideos-Message masvideos-Message--info masvideos-info">
-        <a class="masvideos-Button button" href="<?php echo esc_url( apply_filters( 'masvideos_account_videos_upload_redirect', masvideos_get_page_permalink( 'upload_video' ) ) ); ?>">
-            <?php esc_html_e( 'Upload videos', 'masvideos' ); ?>
-        </a>
+        <?php if ( $can_upload ) : ?>
+            <a class="masvideos-Button button" href="<?php echo esc_url( apply_filters( 'masvideos_account_videos_upload_redirect', masvideos_get_page_permalink( 'upload_video' ) ) ); ?>">
+                <?php esc_html_e( 'Upload videos', 'masvideos' ); ?>
+            </a>
+        <?php endif; ?>
         <?php esc_html_e( 'No video has been made yet.', 'masvideos' ); ?>
     </div>
 <?php endif; ?>

@@ -1,6 +1,21 @@
 ( function( $, window ) {
     'use strict';
 
+    function mediaAvailable( $button ) {
+        var $row = $button.closest( '.form-row, .form-field' );
+        $row.find( '.masvideos-media-error' ).remove();
+
+        if ( window.wp && typeof window.wp.media === 'function' ) {
+            return true;
+        }
+
+        var params = window.masvideos_edit_video_params || {};
+        $( '<span class="masvideos-media-error" role="alert"></span>' )
+            .text( params.media_unavailable || 'The media uploader is unavailable. Refresh the page and try again.' )
+            .insertAfter( $button );
+        return false;
+    }
+
     $( document ).ready( function() {
         /*===================================================================================*/
         /*  MasVideos Select2
@@ -23,12 +38,12 @@
 
         event.preventDefault();
 
-        if ( typeof wp === 'undefined' || ! wp.media ) {
+        if ( ! mediaAvailable( $this ) ) {
             return;
         }
 
         // Create the media frame.
-        file_frame = wp.media.frames.downloadable_file = wp.media({
+        file_frame = wp.media({
             title: 'Choose an image',
             button: {
                 text: 'Use image',
@@ -76,6 +91,10 @@
 
         event.preventDefault();
 
+        if ( ! mediaAvailable( $el ) ) {
+            return;
+        }
+
         // If the media frame already exists, reopen it.
         if ( video_gallery_frame ) {
             video_gallery_frame.open();
@@ -83,7 +102,7 @@
         }
 
         // Create the media frame.
-        video_gallery_frame = wp.media.frames.video_gallery = wp.media({
+        video_gallery_frame = wp.media({
             // Set the title of the modal.
             title: $el.data( 'choose' ),
             button: {
@@ -180,12 +199,12 @@
 
         event.preventDefault();
 
-        if ( typeof wp === 'undefined' || ! wp.media ) {
+        if ( ! mediaAvailable( $this ) ) {
             return;
         }
 
         // Create the media frame.
-        file_frame = wp.media.frames.downloadable_file = wp.media({
+        file_frame = wp.media({
             title: 'Choose a video',
             button: {
                 text: 'Use video',
