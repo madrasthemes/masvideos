@@ -51,7 +51,12 @@ $can_upload = current_user_can( apply_filters( 'masvideos_frontend_create_video_
                                 </a>
 
                             <?php elseif ( 'video-date' === $column_id ) : ?>
-                                <time datetime="<?php echo esc_attr( $video->get_date_created()->date( 'c' ) ); ?>"><?php echo esc_html( masvideos_format_datetime( $video->get_date_created() ) ); ?></time>
+                                <?php $created = $video->get_date_created(); ?>
+                                <?php if ( $created ) : ?>
+                                    <time datetime="<?php echo esc_attr( $created->date( 'c' ) ); ?>"><?php echo esc_html( masvideos_format_datetime( $created ) ); ?></time>
+                                <?php else : ?>
+                                    &mdash;
+                                <?php endif; ?>
 
                             <?php elseif ( 'video-status' === $column_id ) : ?>
                                 <?php echo esc_html( $video->get_status() ); ?>
