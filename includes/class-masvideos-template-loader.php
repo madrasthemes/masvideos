@@ -370,14 +370,17 @@ class MasVideos_Template_Loader {
             return $content;
         }
 
-        $type = get_post_type();
-        $summary = "masvideos_single_{$type}_summary";
-        $title = "masvideos_template_single_{$type}_title";
+        $type      = get_post_type();
+        $summary   = "masvideos_single_{$type}_summary";
+        $title     = "masvideos_template_single_{$type}_title";
         $tabs_hook = "masvideos_template_single_{$type}_tabs";
         $description = static function ( $original ) use ( $id, $content ) {
             return get_the_ID() === $id ? $content : $original;
         };
-        $without_comments = static function ( $tabs ) {
+        $without_comments = static function ( $tabs ) use ( $id ) {
+            if ( ! is_array( $tabs ) || get_the_ID() !== $id ) {
+                return $tabs;
+            }
             foreach ( $tabs as $key => $tab ) {
                 if ( 'comments_template' === ( $tab['callback'] ?? null ) ) {
                     unset( $tabs[ $key ] );
@@ -386,9 +389,9 @@ class MasVideos_Template_Loader {
             return $tabs;
         };
 
-        $rendering = true;
-        $level = ob_get_level();
-        $title_priority = has_action( $summary, $title );
+        $rendering        = true;
+        $level            = ob_get_level();
+        $title_priority   = has_action( $summary, $title );
         $comments_removed = false;
         try {
             if ( false !== $title_priority ) {

@@ -133,6 +133,26 @@ class MasVideos_Test_Unsupported_Theme extends MasVideos_Unit_Test_Case {
 		}
 	}
 
+	public function test_post_content_block_renders_movie_player_and_description() {
+		$id = $this->visit(
+			'movie',
+			array(
+				'post_content'   => '<!-- wp:paragraph --><p>Movie description</p><!-- /wp:paragraph -->',
+				'comment_status' => 'open',
+				'meta_input'     => array(
+					'_movie_choice'        => 'movie_embed',
+					'_movie_embed_content' => '<iframe src="https://www.youtube.com/embed/xyz"></iframe>',
+				),
+			)
+		);
+		$html = do_blocks( '<!-- wp:post-content /-->' );
+		$this->assertStringContainsString( 'id="movie-' . $id . '"', $html );
+		$this->assertStringContainsString( 'youtube.com/embed/xyz', $html );
+		$this->assertSame( 1, substr_count( $html, 'Movie description' ) );
+		$this->assertStringNotContainsString( 'single-movie__title', $html );
+		$this->assertStringNotContainsString( 'commentform', $html );
+	}
+
 	public function test_exception_restores_hooks_and_buffers() {
 		$this->visit();
 		$video = 'masvideos_template_single_video_title';
