@@ -185,7 +185,12 @@ class MasVideos_TMDB_Importer_Controller {
             'top-rated-tv-shows'    => __( 'Top Rated TV Shows', 'masvideos' ),
             'discover-tv-shows'     => __( 'Discover TV Shows', 'masvideos' ),
         ) );
+        $type_options = array_filter( $type_options, array( $this, 'is_enabled_import' ), ARRAY_FILTER_USE_KEY );
         include dirname( __FILE__ ) . '/views/html-tmdb-import-fetch-form.php';
+    }
+
+    private function is_enabled_import( $type ) {
+        return is_string( $type ) && masvideos_is_post_type_enabled( false !== strpos( $type, 'tv-show' ) ? 'tv_show' : 'movie' );
     }
 
     /**
@@ -205,7 +210,7 @@ class MasVideos_TMDB_Importer_Controller {
         $tmdb_id  = isset( $_POST['masvideos-tmdb-id'] ) ? absint( $_POST['masvideos-tmdb-id'] ) : 0;
         $keyword  = isset( $_POST['masvideos-tmdb-search-keyword'] ) ? masvideos_clean( wp_unslash( $_POST['masvideos-tmdb-search-keyword'] ) ) : '';
 
-        if ( empty( $api_key ) || empty( $type ) ) {
+        if ( empty( $api_key ) || empty( $type ) || ! $this->is_enabled_import( $type ) ) {
             return;
         }
 
@@ -597,7 +602,7 @@ class MasVideos_TMDB_Importer_Controller {
 
             /* ================= ARRAY VALUES ================= */
 
-            if ( $key === 'credits' ) {
+            if ( $key === 'credits' && masvideos_is_post_type_enabled( 'person' ) ) {
 
                 $offset = max(
                     1,
@@ -782,7 +787,7 @@ class MasVideos_TMDB_Importer_Controller {
 
             /* ================= ARRAY VALUES ================= */
 
-            if ( $key === 'credits' ) {
+            if ( $key === 'credits' && masvideos_is_post_type_enabled( 'person' ) ) {
 
                 $offset = max( 1, (int) apply_filters(
                     'masvideos_tmdb_import_tv_show_cast_crew_offset',
@@ -957,6 +962,10 @@ class MasVideos_TMDB_Importer_Controller {
      * Import the results.
      */
     protected function import_form() {
+        if ( ! in_array( $this->type, array( 'movie', 'tv_show' ), true ) || ! masvideos_is_post_type_enabled( $this->type ) ) {
+            return;
+        }
+
         $action = admin_url( 'edit.php?post_type=' . $this->type . '&page=' . $this->type . '_importer' );
         $file_url = str_replace( ABSPATH, '', $this->file );
         if( isset( $_SERVER['DOCUMENT_ROOT'] ) ) {

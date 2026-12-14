@@ -562,7 +562,7 @@ function masvideos_get_person_id_by_tmdb_id( $tmdb_id ) {
  * @return array
  */
 function masvideos_get_valid_person_credit_ids( $credit_ids, $post_type ) {
-    if ( ! is_array( $credit_ids ) || ! in_array( $post_type, array( 'movie', 'tv_show' ), true ) ) {
+    if ( ! is_array( $credit_ids ) || ! in_array( $post_type, array( 'movie', 'tv_show' ), true ) || ! masvideos_is_post_type_enabled( $post_type ) ) {
         return array();
     }
 

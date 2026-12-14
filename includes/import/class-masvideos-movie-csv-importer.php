@@ -56,7 +56,9 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 			$this->params['mapping'] = array_combine( $this->params['mapping']['from'], $this->params['mapping']['to'] );
 		}
 
-		$this->read_file();
+		if ( masvideos_is_post_type_enabled( 'movie' ) ) {
+			$this->read_file();
+		}
 	}
 
 	/**
@@ -922,6 +924,8 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 	 * Map and format raw data to known fields.
 	 */
 	protected function set_parsed_data() {
+		$skip_people = ! masvideos_is_post_type_enabled( 'person' );
+		$skip_videos = ! masvideos_is_post_type_enabled( 'video' );
 		$parse_functions = $this->get_formating_callback();
 		$mapped_keys     = $this->get_mapped_keys();
 		$use_mb          = function_exists( 'mb_convert_encoding' );
@@ -941,6 +945,12 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 
 			foreach ( $row as $id => $value ) {
 				// Skip ignored columns.
+				if ( $skip_people && preg_match( '/^(cast|crew):/', $mapped_keys[ $id ] ?? '' ) ) {
+				    continue;
+				}
+				if ( $skip_videos && 'related_video_ids' === ( $mapped_keys[ $id ] ?? '' ) ) {
+				    continue;
+				}
 				if ( empty( $mapped_keys[ $id ] ) ) {
 					continue;
 				}
@@ -996,6 +1006,14 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 	 * @return array
 	 */
 	public function import() {
+		if ( ! masvideos_is_post_type_enabled( 'movie' ) ) {
+			return array(
+				'imported' => array(),
+				'updated'  => array(),
+				'skipped'  => array(),
+				'failed'   => array( new WP_Error( 'masvideos_disabled_type', __( 'This content type is disabled.', 'masvideos' ) ) ),
+			);
+		}
 		$this->start_time = time();
 		$index            = 0;
 		$update_existing  = $this->params['update_existing'];

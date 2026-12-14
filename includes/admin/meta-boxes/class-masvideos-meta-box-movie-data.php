@@ -42,9 +42,13 @@ class MasVideos_Meta_Box_Movie_Data {
 
         include 'views/html-movie-data-general.php';
         include 'views/html-movie-data-linked-movies.php';
-        include 'views/html-movie-data-linked-videos.php';
-        include 'views/html-movie-data-cast-persons.php';
-        include 'views/html-movie-data-crew-persons.php';
+        if ( masvideos_is_post_type_enabled( 'video' ) ) {
+            include 'views/html-movie-data-linked-videos.php';
+        }
+        if ( masvideos_is_post_type_enabled( 'person' ) ) {
+            include 'views/html-movie-data-cast-persons.php';
+            include 'views/html-movie-data-crew-persons.php';
+        }
         include 'views/html-movie-data-attributes.php';
         include 'views/html-movie-data-sources.php';
     }
@@ -101,6 +105,13 @@ class MasVideos_Meta_Box_Movie_Data {
                 ),
             )
         );
+
+        if ( ! masvideos_is_post_type_enabled( 'person' ) ) {
+            unset( $tabs['cast'], $tabs['crew'] );
+        }
+        if ( ! masvideos_is_post_type_enabled( 'video' ) ) {
+            unset( $tabs['linked_video'] );
+        }
 
         // Sort tabs based on priority.
         uasort( $tabs, array( __CLASS__, 'movie_data_tabs_sort' ) );
@@ -342,7 +353,7 @@ class MasVideos_Meta_Box_Movie_Data {
                 'movie_run_time'            => isset( $_POST['_movie_run_time'] ) ? masvideos_clean( $_POST['_movie_run_time'] ) : null,
                 'movie_censor_rating'       => isset( $_POST['_movie_censor_rating'] ) ? masvideos_clean( $_POST['_movie_censor_rating'] ) : null,
                 'recommended_movie_ids'     => isset( $_POST['recommended_movie_ids'] ) ? array_map( 'intval', (array) wp_unslash( $_POST['recommended_movie_ids'] ) ) : array(),
-                'related_video_ids'         => isset( $_POST['related_video_ids'] ) ? array_map( 'intval', (array) wp_unslash( $_POST['related_video_ids'] ) ) : array(),
+                'related_video_ids'         => ! masvideos_is_post_type_enabled( 'video' ) ? null : ( isset( $_POST['related_video_ids'] ) ? array_map( 'intval', (array) wp_unslash( $_POST['related_video_ids'] ) ) : array() ),
                 'imdb_id'                   => isset( $_POST['_imdb_id'] ) ? masvideos_clean( wp_unslash( $_POST['_imdb_id'] ) ) : null,
                 'tmdb_id'                   => isset( $_POST['_tmdb_id'] ) ? masvideos_clean( wp_unslash( $_POST['_tmdb_id'] ) ) : null,
             )

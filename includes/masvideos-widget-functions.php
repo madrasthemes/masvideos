@@ -41,25 +41,33 @@ require MASVIDEOS_ABSPATH . 'includes/widgets/class-masvideos-videos-tags-filter
  * @since 1.0.0
  */
 function masvideos_register_widgets() {
-    register_widget( 'MasVideos_Widget_Search' );
-    register_widget( 'MasVideos_Widget_Movies_Layered_Nav' );
-    register_widget( 'MasVideos_Widget_Movies_Genres' );
-    register_widget( 'MasVideos_Widget_Movies_Rating_Filter' );
-    register_widget( 'MasVideos_Widget_Movies_Year_Filter' );
-    register_widget( 'MasVideos_Movies_Widget' );
-    register_widget( 'MasVideos_Movies_Genres_Filter_Widget' );
-    register_widget( 'MasVideos_Widget_TV_Shows_Rating_Filter' );
-    register_widget( 'MasVideos_Widget_TV_Shows_Genres' );
-    register_widget( 'MasVideos_Widget_TV_Shows_Layered_Nav' );
-    register_widget( 'MasVideos_TV_Shows_Widget' );
-    register_widget( 'MasVideos_Widget_Videos_Rating_Filter' );
-    register_widget( 'MasVideos_Widget_Videos_Categories' );
-    register_widget( 'MasVideos_Widget_Videos_Layered_Nav' );
-    register_widget( 'MasVideos_Videos_Widget' );
-    register_widget( 'MasVideos_Videos_Categories_Filter_Widget' );
-    register_widget( 'MasVideos_TV_Shows_Genres_Filter_Widget' );
-    register_widget( 'MasVideos_Movies_Tags_Filter_Widget' );
-    register_widget( 'MasVideos_TV_Shows_Tags_Filter_Widget' );
-    register_widget( 'MasVideos_Videos_Tags_Filter_Widget' );
+    if ( masvideos_is_post_type_enabled( 'movie' ) || masvideos_is_post_type_enabled( 'video' ) || masvideos_is_post_type_enabled( 'tv_show' ) ) {
+        register_widget( 'MasVideos_Widget_Search' );
+    }
+    if ( masvideos_is_post_type_enabled( 'movie' ) ) {
+        register_widget( 'MasVideos_Widget_Movies_Layered_Nav' );
+        register_widget( 'MasVideos_Widget_Movies_Genres' );
+        register_widget( 'MasVideos_Widget_Movies_Rating_Filter' );
+        register_widget( 'MasVideos_Widget_Movies_Year_Filter' );
+        register_widget( 'MasVideos_Movies_Widget' );
+        register_widget( 'MasVideos_Movies_Genres_Filter_Widget' );
+        register_widget( 'MasVideos_Movies_Tags_Filter_Widget' );
+    }
+    if ( masvideos_is_post_type_enabled( 'video' ) ) {
+        register_widget( 'MasVideos_Widget_Videos_Rating_Filter' );
+        register_widget( 'MasVideos_Widget_Videos_Categories' );
+        register_widget( 'MasVideos_Widget_Videos_Layered_Nav' );
+        register_widget( 'MasVideos_Videos_Widget' );
+        register_widget( 'MasVideos_Videos_Categories_Filter_Widget' );
+        register_widget( 'MasVideos_Videos_Tags_Filter_Widget' );
+    }
+    if ( masvideos_is_post_type_enabled( 'tv_show' ) ) {
+        register_widget( 'MasVideos_Widget_TV_Shows_Rating_Filter' );
+        register_widget( 'MasVideos_Widget_TV_Shows_Genres' );
+        register_widget( 'MasVideos_Widget_TV_Shows_Layered_Nav' );
+        register_widget( 'MasVideos_TV_Shows_Widget' );
+        register_widget( 'MasVideos_TV_Shows_Genres_Filter_Widget' );
+        register_widget( 'MasVideos_TV_Shows_Tags_Filter_Widget' );
+    }
 }
 add_action( 'widgets_init', 'masvideos_register_widgets' );

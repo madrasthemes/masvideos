@@ -41,6 +41,10 @@ class MasVideos_Shortcode_My_Account {
      * @param array $atts Shortcode attributes.
      */
     public static function edit_video() {
+        if ( ! masvideos_is_post_type_enabled( 'video' ) ) {
+            return;
+        }
+
         if ( ! is_user_logged_in() ) {
             masvideos_get_template( 'myaccount/form-register-login.php' );
             return;
@@ -135,6 +139,9 @@ class MasVideos_Shortcode_My_Account {
     public static function manage_playlists( $atts ) {
         if ( is_user_logged_in() ) {
             $post_type = ! empty( $atts['post_type'] ) ? $atts['post_type'] : 'movie_playlist';
+            if ( ! masvideos_is_post_type_enabled( $post_type ) ) {
+                return;
+            }
 
             if( isset( $_GET['post'] ) && isset( $_GET['action'] ) && $_GET['action'] == 'edit' ) {
                 $id = isset( $_GET['post'] ) ? absint( $_GET['post'] ) : absint( get_query_var( 'post', 0 ) ); // WPCS: sanitization ok, input var ok, CSRF ok.
@@ -164,6 +171,9 @@ class MasVideos_Shortcode_My_Account {
     public static function history( $atts ) {
         if ( is_user_logged_in() ) {
             $post_type = ! empty( $atts['post_type'] ) ? $atts['post_type'] : 'movie';
+            if ( ! masvideos_is_post_type_enabled( $post_type ) ) {
+                return;
+            }
 
             $current_user_id = get_current_user_id();
 

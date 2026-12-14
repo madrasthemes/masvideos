@@ -77,6 +77,49 @@ class MasVideos_Customizer {
                 'type'        => 'text',
             )
         );
+
+        $disable_post_types = array(
+            'masvideos_disable_movies'   => array(
+                'label'       => esc_html__( 'Disable Movies', 'masvideos' ),
+                'description' => esc_html__( 'Hide movies and movie playlists. Existing content is kept.', 'masvideos' ),
+            ),
+            'masvideos_disable_tv_shows' => array(
+                'label'       => esc_html__( 'Disable TV Shows', 'masvideos' ),
+                'description' => esc_html__( 'Hide TV shows, episodes and TV show playlists. Existing content is kept.', 'masvideos' ),
+            ),
+            'masvideos_disable_videos'   => array(
+                'label'       => esc_html__( 'Disable Videos', 'masvideos' ),
+                'description' => esc_html__( 'Hide videos, uploads and video playlists. Existing content is kept.', 'masvideos' ),
+            ),
+            'masvideos_disable_persons'  => array(
+                'label'       => esc_html__( 'Disable Persons', 'masvideos' ),
+                'description' => esc_html__( 'Hide person pages and cast and crew listings. Existing credits are kept.', 'masvideos' ),
+            ),
+        );
+
+        foreach ( $disable_post_types as $setting_id => $args ) {
+            $wp_customize->add_setting(
+                $setting_id,
+                array(
+                    'default'              => 'no',
+                    'type'                 => 'option',
+                    'capability'           => 'manage_masvideos',
+                    'sanitize_callback'    => 'masvideos_bool_to_string',
+                    'sanitize_js_callback' => 'masvideos_string_to_bool',
+                )
+            );
+
+            $wp_customize->add_control(
+                $setting_id,
+                array(
+                    'label'       => $args['label'],
+                    'description' => $args['description'],
+                    'section'     => 'masvideos_general',
+                    'settings'    => $setting_id,
+                    'type'        => 'checkbox',
+                )
+            );
+        }
     }
 
     /**

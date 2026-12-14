@@ -848,6 +848,53 @@ function masvideos_is_episode_archive() {
 }
 
 /**
+ * Check if a MasVideos custom post type is enabled.
+ *
+ * @param string $post_type Post type slug.
+ * @return bool
+ */
+function masvideos_is_post_type_enabled( $post_type ) {
+    if ( ! is_string( $post_type ) ) {
+        return false;
+    }
+
+    static $option_map = array(
+        'movie'            => 'masvideos_disable_movies',
+        'movie_playlist'   => 'masvideos_disable_movies',
+        'tv_show'          => 'masvideos_disable_tv_shows',
+        'tv_show_playlist' => 'masvideos_disable_tv_shows',
+        'episode'          => 'masvideos_disable_tv_shows',
+        'video'            => 'masvideos_disable_videos',
+        'video_playlist'   => 'masvideos_disable_videos',
+        'person'           => 'masvideos_disable_persons',
+    );
+
+    $enabled = true;
+    if ( isset( $option_map[ $post_type ] ) ) {
+        $enabled = 'yes' !== get_option( $option_map[ $post_type ], 'no' );
+    }
+
+    return apply_filters( 'masvideos_is_post_type_enabled', $enabled, $post_type );
+}
+
+
+/** Keep account menus and endpoint registration in sync. */
+function masvideos_enabled_account_endpoints( $items ) {
+    $types = array(
+        'videos'            => 'video',
+        'video-playlists'   => 'video_playlist',
+        'movie-playlists'   => 'movie_playlist',
+        'tv-show-playlists' => 'tv_show_playlist',
+    );
+    foreach ( $types as $endpoint => $type ) {
+        if ( ! masvideos_is_post_type_enabled( $type ) ) {
+            unset( $items[ $endpoint ] );
+        }
+    }
+    return $items;
+}
+
+/**
  * Retrieves post term ids for a taxonomy.
  *
  * @since  1.0.0

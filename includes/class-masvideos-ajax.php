@@ -19,7 +19,7 @@ class MasVideos_AJAX {
     public static function init() {
         add_action( 'init', array( __CLASS__, 'define_ajax' ), 0 );
         add_action( 'template_redirect', array( __CLASS__, 'do_masvideos_ajax' ), 0 );
-        self::add_ajax_events();
+        add_action( 'init', array( __CLASS__, 'add_ajax_events' ), 6 );
     }
 
     /**
@@ -84,46 +84,75 @@ class MasVideos_AJAX {
      * Hook in methods - uses WordPress ajax handlers (admin-ajax).
      */
     public static function add_ajax_events() {
-        // masvideos_EVENT => nopriv.
-        $ajax_events = array(
-            'toggle_tv_show_playlist'                          => true,
-            'toggle_video_playlist'                            => true,
-            'toggle_movie_playlist'                            => true,
-            'add_attribute_person'                             => false,
-            'add_new_attribute_person'                         => false,
-            'save_attributes_person'                           => false,
-            'json_search_persons'                              => false,
-            'add_source_episode'                               => false,
-            'save_sources_episode'                             => false,
-            'add_attribute_episode'                            => false,
-            'add_new_attribute_episode'                        => false,
-            'save_attributes_episode'                          => false,
-            'json_search_episodes'                             => false,
-            'add_person_tv_show_cast'                          => false,
-            'save_persons_tv_show_cast'                        => false,
-            'add_person_tv_show_crew'                          => false,
-            'save_persons_tv_show_crew'                        => false,
-            'add_season_tv_show'                               => false,
-            'save_seasons_tv_show'                             => false,
-            'add_attribute_tv_show'                            => false,
-            'add_new_attribute_tv_show'                        => false,
-            'save_attributes_tv_show'                          => false,
-            'json_search_tv_shows'                             => false,
-            'add_person_movie_cast'                            => false,
-            'save_persons_movie_cast'                          => false,
-            'add_person_movie_crew'                            => false,
-            'save_persons_movie_crew'                          => false,
-            'add_source_movie'                                 => false,
-            'save_sources_movie'                               => false,
-            'add_attribute_movie'                              => false,
-            'add_new_attribute_movie'                          => false,
-            'save_attributes_movie'                            => false,
-            'json_search_movies'                               => false,
-            'add_attribute_video'                              => false,
-            'add_new_attribute_video'                          => false,
-            'save_attributes_video'                            => false,
-            'json_search_videos'                               => false,
+        // Group the handlers by the content they operate on. Credits need both types.
+        $groups = array(
+            'person' => array(
+                'add_attribute_person',
+                'add_new_attribute_person',
+                'save_attributes_person',
+                'json_search_persons',
+            ),
+            'episode' => array(
+                'add_source_episode',
+                'save_sources_episode',
+                'add_attribute_episode',
+                'add_new_attribute_episode',
+                'save_attributes_episode',
+                'json_search_episodes',
+            ),
+            'tv_show' => array(
+                'add_person_tv_show_cast',
+                'save_persons_tv_show_cast',
+                'add_person_tv_show_crew',
+                'save_persons_tv_show_crew',
+                'add_season_tv_show',
+                'save_seasons_tv_show',
+                'add_attribute_tv_show',
+                'add_new_attribute_tv_show',
+                'save_attributes_tv_show',
+                'json_search_tv_shows',
+            ),
+            'movie' => array(
+                'add_person_movie_cast',
+                'save_persons_movie_cast',
+                'add_person_movie_crew',
+                'save_persons_movie_crew',
+                'add_source_movie',
+                'save_sources_movie',
+                'add_attribute_movie',
+                'add_new_attribute_movie',
+                'save_attributes_movie',
+                'json_search_movies',
+            ),
+            'video' => array(
+                'add_attribute_video',
+                'add_new_attribute_video',
+                'save_attributes_video',
+                'json_search_videos',
+            ),
+            'tv_show_playlist' => array(
+                'toggle_tv_show_playlist',
+            ),
+            'video_playlist' => array(
+                'toggle_video_playlist',
+            ),
+            'movie_playlist' => array(
+                'toggle_movie_playlist',
+            ),
         );
+
+        $ajax_events = array();
+        foreach ( $groups as $type => $events ) {
+            if ( ! masvideos_is_post_type_enabled( $type ) ) {
+                continue;
+            }
+            foreach ( $events as $event ) {
+                if ( false !== strpos( $event, '_person' ) && ! masvideos_is_post_type_enabled( 'person' ) ) {
+                    continue;
+                }
+                $ajax_events[ $event ] = 0 === strpos( $event, 'toggle_' );
+            }
+        }
 
         foreach ( $ajax_events as $ajax_event => $nopriv ) {
             add_action( 'wp_ajax_masvideos_' . $ajax_event, array( __CLASS__, $ajax_event ) );
@@ -156,6 +185,10 @@ class MasVideos_AJAX {
      * @return int Authorized post ID, or 0 when the request must be rejected.
      */
     private static function get_authorized_save_post_id( $expected_post_type ) {
+        if ( ! masvideos_is_post_type_enabled( $expected_post_type ) ) {
+            return 0;
+        }
+
         $post_id = isset( $_POST['post_id'] ) && is_scalar( $_POST['post_id'] ) ? absint( wp_unslash( $_POST['post_id'] ) ) : 0;
 
         if ( $post_id <= 0 ) {
@@ -240,6 +273,10 @@ class MasVideos_AJAX {
      * @return array Numeric array: array( int $playlist_id, int $item_id ).
      */
     private static function validate_playlist_toggle_request( $playlist_post_type, $item_post_type, $item_key ) {
+        if ( ! masvideos_is_post_type_enabled( $playlist_post_type ) || ! masvideos_is_post_type_enabled( $item_post_type ) ) {
+            wp_send_json_error( array( 'message' => __( 'This playlist is disabled.', 'masvideos' ) ), 403 );
+        }
+
         if ( ! is_user_logged_in() ) {
             wp_send_json(
                 array(

@@ -148,7 +148,11 @@ class MasVideos_Gutenberg_Blocks {
             );
 
             $suffix = defined( 'SCRIPT_DEBUG' ) && SCRIPT_DEBUG ? '' : '.min';
+            $types = array( 'movies' => 'movie', 'videos' => 'video', 'tv-shows' => 'tv_show' );
             foreach ( $blocks as $block => $args ) {
+                if ( ! masvideos_is_post_type_enabled( $types[ $block ] ) ) {
+                    continue;
+                }
                 wp_register_script( $args['editor_script'], MasVideos()->plugin_url() . '/assets/js/blocks/' . $block . $suffix . '.js', array( 'wp-blocks', 'wp-element', 'wp-components', 'wp-block-editor', 'wp-util', 'wp-plugins', 'wp-edit-post', 'wp-i18n' ) );
                 // Add translations.
                 wp_set_script_translations( $args['editor_script'], 'masvideos' );

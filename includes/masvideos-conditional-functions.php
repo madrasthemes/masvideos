@@ -12,6 +12,15 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
+/** WordPress treats is_tax( array() ) as a match for every taxonomy archive. */
+function masvideos_is_type_taxonomy( $type, $query = null ) {
+    if ( ! masvideos_is_post_type_enabled( $type ) ) {
+        return false;
+    }
+    $taxonomies = get_object_taxonomies( $type );
+    return ! empty( $taxonomies ) && ( $query ? $query->is_tax( $taxonomies ) : is_tax( $taxonomies ) );
+}
+
 /**
  * is_masvideos - Returns true if on a page which uses MasVideos templates.
  *
@@ -41,7 +50,7 @@ if ( ! function_exists( 'is_persons' ) ) {
      * @return bool
      */
     function is_persons() {
-        return ( is_post_type_archive( 'person' ) || is_page( masvideos_get_page_id( 'persons' ) ) );
+        return masvideos_is_post_type_enabled( 'person' ) && ( is_post_type_archive( 'person' ) || is_page( masvideos_get_page_id( 'persons' ) ) );
     }
 }
 
@@ -53,7 +62,7 @@ if ( ! function_exists( 'is_person_taxonomy' ) ) {
      * @return bool
      */
     function is_person_taxonomy() {
-        return is_tax( get_object_taxonomies( 'person' ) );
+        return masvideos_is_type_taxonomy( 'person' );
     }
 }
 
@@ -66,7 +75,7 @@ if ( ! function_exists( 'is_person_category' ) ) {
      * @return bool
      */
     function is_person_category( $term = '' ) {
-        return is_tax( 'person_cat', $term );
+        return masvideos_is_post_type_enabled( 'person' ) && is_tax( 'person_cat', $term );
     }
 }
 
@@ -79,7 +88,7 @@ if ( ! function_exists( 'is_person_tag' ) ) {
      * @return bool
      */
     function is_person_tag( $term = '' ) {
-        return is_tax( 'person_tag', $term );
+        return masvideos_is_post_type_enabled( 'person' ) && is_tax( 'person_tag', $term );
     }
 }
 
@@ -91,7 +100,7 @@ if ( ! function_exists( 'is_person' ) ) {
      * @return bool
      */
     function is_person() {
-        return is_singular( array( 'person' ) );
+        return masvideos_is_post_type_enabled( 'person' ) && is_singular( array( 'person' ) );
     }
 }
 
@@ -119,7 +128,7 @@ if ( ! function_exists( 'is_videos' ) ) {
      * @return bool
      */
     function is_videos() {
-        return ( is_post_type_archive( 'video' ) || is_page( masvideos_get_page_id( 'videos' ) ) );
+        return masvideos_is_post_type_enabled( 'video' ) && ( is_post_type_archive( 'video' ) || is_page( masvideos_get_page_id( 'videos' ) ) );
     }
 }
 
@@ -131,7 +140,7 @@ if ( ! function_exists( 'is_video_taxonomy' ) ) {
      * @return bool
      */
     function is_video_taxonomy() {
-        return is_tax( get_object_taxonomies( 'video' ) );
+        return masvideos_is_type_taxonomy( 'video' );
     }
 }
 
@@ -144,7 +153,7 @@ if ( ! function_exists( 'is_video_category' ) ) {
      * @return bool
      */
     function is_video_category( $term = '' ) {
-        return is_tax( 'video_cat', $term );
+        return masvideos_is_post_type_enabled( 'video' ) && is_tax( 'video_cat', $term );
     }
 }
 
@@ -157,7 +166,7 @@ if ( ! function_exists( 'is_video_tag' ) ) {
      * @return bool
      */
     function is_video_tag( $term = '' ) {
-        return is_tax( 'video_tag', $term );
+        return masvideos_is_post_type_enabled( 'video' ) && is_tax( 'video_tag', $term );
     }
 }
 
@@ -169,7 +178,7 @@ if ( ! function_exists( 'is_video' ) ) {
      * @return bool
      */
     function is_video() {
-        return is_singular( array( 'video' ) );
+        return masvideos_is_post_type_enabled( 'video' ) && is_singular( array( 'video' ) );
     }
 }
 
@@ -197,7 +206,7 @@ if ( ! function_exists( 'is_video_playlist' ) ) {
      * @return bool
      */
     function is_video_playlist() {
-        return is_singular( array( 'video_playlist' ) );
+        return masvideos_is_post_type_enabled( 'video_playlist' ) && is_singular( array( 'video_playlist' ) );
     }
 }
 
@@ -209,7 +218,7 @@ if ( ! function_exists( 'is_movies' ) ) {
      * @return bool
      */
     function is_movies() {
-        return ( is_post_type_archive( 'movie' ) || is_page( masvideos_get_page_id( 'movies' ) ) );
+        return masvideos_is_post_type_enabled( 'movie' ) && ( is_post_type_archive( 'movie' ) || is_page( masvideos_get_page_id( 'movies' ) ) );
     }
 }
 
@@ -221,7 +230,7 @@ if ( ! function_exists( 'is_movie_taxonomy' ) ) {
      * @return bool
      */
     function is_movie_taxonomy() {
-        return is_tax( get_object_taxonomies( 'movie' ) );
+        return masvideos_is_type_taxonomy( 'movie' );
     }
 }
 
@@ -234,7 +243,7 @@ if ( ! function_exists( 'is_movie_genre' ) ) {
      * @return bool
      */
     function is_movie_genre( $term = '' ) {
-        return is_tax( 'movie_genre', $term );
+        return masvideos_is_post_type_enabled( 'movie' ) && is_tax( 'movie_genre', $term );
     }
 }
 
@@ -247,7 +256,7 @@ if ( ! function_exists( 'is_movie_tag' ) ) {
      * @return bool
      */
     function is_movie_tag( $term = '' ) {
-        return is_tax( 'movie_tag', $term );
+        return masvideos_is_post_type_enabled( 'movie' ) && is_tax( 'movie_tag', $term );
     }
 }
 
@@ -259,7 +268,7 @@ if ( ! function_exists( 'is_movie' ) ) {
      * @return bool
      */
     function is_movie() {
-        return is_singular( array( 'movie' ) );
+        return masvideos_is_post_type_enabled( 'movie' ) && is_singular( array( 'movie' ) );
     }
 }
 
@@ -287,7 +296,7 @@ if ( ! function_exists( 'is_movie_playlist' ) ) {
      * @return bool
      */
     function is_movie_playlist() {
-        return is_singular( array( 'movie_playlist' ) );
+        return masvideos_is_post_type_enabled( 'movie_playlist' ) && is_singular( array( 'movie_playlist' ) );
     }
 }
 
@@ -299,7 +308,7 @@ if ( ! function_exists( 'is_episodes' ) ) {
      * @return bool
      */
     function is_episodes() {
-        return ( is_post_type_archive( 'episode' ) || is_page( masvideos_get_page_id( 'episodes' ) ) );
+        return masvideos_is_post_type_enabled( 'episode' ) && ( is_post_type_archive( 'episode' ) || is_page( masvideos_get_page_id( 'episodes' ) ) );
     }
 }
 
@@ -311,7 +320,7 @@ if ( ! function_exists( 'is_episode_taxonomy' ) ) {
      * @return bool
      */
     function is_episode_taxonomy() {
-        return is_tax( get_object_taxonomies( 'episode' ) );
+        return masvideos_is_type_taxonomy( 'episode' );
     }
 }
 
@@ -324,7 +333,7 @@ if ( ! function_exists( 'is_episode_genre' ) ) {
      * @return bool
      */
     function is_episode_genre( $term = '' ) {
-        return is_tax( 'episode_genre', $term );
+        return masvideos_is_post_type_enabled( 'episode' ) && is_tax( 'episode_genre', $term );
     }
 }
 
@@ -337,7 +346,7 @@ if ( ! function_exists( 'is_episode_tag' ) ) {
      * @return bool
      */
     function is_episode_tag( $term = '' ) {
-        return is_tax( 'episode_tag', $term );
+        return masvideos_is_post_type_enabled( 'episode' ) && is_tax( 'episode_tag', $term );
     }
 }
 
@@ -349,7 +358,7 @@ if ( ! function_exists( 'is_episode' ) ) {
      * @return bool
      */
     function is_episode() {
-        return is_singular( array( 'episode' ) );
+        return masvideos_is_post_type_enabled( 'episode' ) && is_singular( array( 'episode' ) );
     }
 }
 
@@ -377,7 +386,7 @@ if ( ! function_exists( 'is_tv_shows' ) ) {
      * @return bool
      */
     function is_tv_shows() {
-        return ( is_post_type_archive( 'tv_show' ) || is_page( masvideos_get_page_id( 'tv_shows' ) ) );
+        return masvideos_is_post_type_enabled( 'tv_show' ) && ( is_post_type_archive( 'tv_show' ) || is_page( masvideos_get_page_id( 'tv_shows' ) ) );
     }
 }
 
@@ -389,7 +398,7 @@ if ( ! function_exists( 'is_tv_show_taxonomy' ) ) {
      * @return bool
      */
     function is_tv_show_taxonomy() {
-        return is_tax( get_object_taxonomies( 'tv_show' ) );
+        return masvideos_is_type_taxonomy( 'tv_show' );
     }
 }
 
@@ -402,7 +411,7 @@ if ( ! function_exists( 'is_tv_show_genre' ) ) {
      * @return bool
      */
     function is_tv_show_genre( $term = '' ) {
-        return is_tax( 'tv_show_genre', $term );
+        return masvideos_is_post_type_enabled( 'tv_show' ) && is_tax( 'tv_show_genre', $term );
     }
 }
 
@@ -415,7 +424,7 @@ if ( ! function_exists( 'is_tv_show_tag' ) ) {
      * @return bool
      */
     function is_tv_show_tag( $term = '' ) {
-        return is_tax( 'tv_show_tag', $term );
+        return masvideos_is_post_type_enabled( 'tv_show' ) && is_tax( 'tv_show_tag', $term );
     }
 }
 
@@ -427,7 +436,7 @@ if ( ! function_exists( 'is_tv_show' ) ) {
      * @return bool
      */
     function is_tv_show() {
-        return is_singular( array( 'tv_show' ) );
+        return masvideos_is_post_type_enabled( 'tv_show' ) && is_singular( array( 'tv_show' ) );
     }
 }
 
@@ -455,7 +464,7 @@ if ( ! function_exists( 'is_tv_show_playlist' ) ) {
      * @return bool
      */
     function is_tv_show_playlist() {
-        return is_singular( array( 'tv_show_playlist' ) );
+        return masvideos_is_post_type_enabled( 'tv_show_playlist' ) && is_singular( array( 'tv_show_playlist' ) );
     }
 }
 
@@ -493,6 +502,10 @@ if ( ! function_exists( 'masvideos_is_video_upload_page' ) ) {
      * @return bool
      */
     function masvideos_is_video_upload_page() {
+        if ( ! masvideos_is_post_type_enabled( 'video' ) ) {
+            return false;
+        }
+
         $page_id = masvideos_get_page_id( 'upload_video' );
 
         return ( $page_id && is_page( $page_id ) ) || masvideos_post_content_has_shortcode( 'mas_upload_video' ) || apply_filters( 'masvideos_is_video_upload_page', false );

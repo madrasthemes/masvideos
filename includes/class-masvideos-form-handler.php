@@ -332,6 +332,10 @@ class MasVideos_Form_Handler {
      * opted in via `masvideos_allow_users_to_publish_video`.
      */
     public static function edit_video() {
+        if ( ! masvideos_is_post_type_enabled( 'video' ) ) {
+            return;
+        }
+
         if ( empty( $_POST['edit-video'] ) ) {
             return;
         }
@@ -544,6 +548,10 @@ class MasVideos_Form_Handler {
      * video or the appropriate WordPress deletion capability for that object.
      */
     public static function delete_video() {
+        if ( ! masvideos_is_post_type_enabled( 'video' ) ) {
+            return;
+        }
+
         // Only act on explicitly supported actions; leave the request untouched otherwise.
         $action = isset( $_GET['action'] ) && is_scalar( $_GET['action'] ) ? sanitize_key( wp_unslash( $_GET['action'] ) ) : '';
 
@@ -646,7 +654,7 @@ class MasVideos_Form_Handler {
         $visibility = isset( $_POST['visibility'] ) && is_scalar( $_POST['visibility'] ) ? masvideos_clean( wp_unslash( $_POST['visibility'] ) ) : '';
         $post_type  = isset( $_POST['post_type'] ) && is_scalar( $_POST['post_type'] ) ? masvideos_clean( wp_unslash( $_POST['post_type'] ) ) : '';
 
-        $allowed_types = array( 'movie_playlist', 'video_playlist', 'tv_show_playlist' );
+        $allowed_types = array_filter( array( 'movie_playlist', 'video_playlist', 'tv_show_playlist' ), 'masvideos_is_post_type_enabled' );
 
         if ( ! in_array( $post_type, $allowed_types, true ) ) {
             masvideos_add_notice( '<strong>' . __( 'Error:', 'masvideos' ) . '</strong> ' . __( 'Posttype is not valid.', 'masvideos' ), 'error' );
@@ -765,7 +773,7 @@ class MasVideos_Form_Handler {
         // boundaries such as delete_published_* / delete_private_*). When the site has
         // disabled Trash (EMPTY_TRASH_DAYS = 0), wp_trash_post() permanently deletes, so we
         // must require the capability even for the 'trash' action — fail closed.
-        $allowed_types = array( 'movie_playlist', 'video_playlist', 'tv_show_playlist' );
+        $allowed_types = array_filter( array( 'movie_playlist', 'video_playlist', 'tv_show_playlist' ), 'masvideos_is_post_type_enabled' );
         $allow_owner   = ( 'trash' === $action ) && masvideos_trash_is_recoverable();
         $post          = masvideos_get_authorized_account_post( $id, $allowed_types, 'delete_post', $allow_owner );
 

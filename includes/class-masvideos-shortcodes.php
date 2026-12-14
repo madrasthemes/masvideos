@@ -73,6 +73,10 @@ class MasVideos_Shortcodes {
      * @return string
      */
     public static function episodes( $atts ) {
+        if ( ! masvideos_is_post_type_enabled( 'episode' ) ) {
+            return '';
+        }
+
         $atts = (array) $atts;
         $type = 'episodes';
 
@@ -103,6 +107,10 @@ class MasVideos_Shortcodes {
      * @return string
      */
     public static function tv_shows( $atts ) {
+        if ( ! masvideos_is_post_type_enabled( 'tv_show' ) ) {
+            return '';
+        }
+
         $atts = (array) $atts;
         $type = 'tv_shows';
 
@@ -133,6 +141,10 @@ class MasVideos_Shortcodes {
      * @return string
      */
     public static function tv_show_playlists( $atts ) {
+        if ( ! masvideos_is_post_type_enabled( 'tv_show_playlist' ) ) {
+            return '';
+        }
+
         $atts = (array) $atts;
         $type = 'tv_show_playlists';
 
@@ -154,6 +166,10 @@ class MasVideos_Shortcodes {
      * @return string
      */
     public static function videos( $atts ) {
+        if ( ! masvideos_is_post_type_enabled( 'video' ) ) {
+            return '';
+        }
+
         $atts = (array) $atts;
         $type = 'videos';
 
@@ -184,6 +200,10 @@ class MasVideos_Shortcodes {
      * @return string
      */
     public static function video_playlists( $atts ) {
+        if ( ! masvideos_is_post_type_enabled( 'video_playlist' ) ) {
+            return '';
+        }
+
         $atts = (array) $atts;
         $type = 'video_playlists';
 
@@ -205,6 +225,10 @@ class MasVideos_Shortcodes {
      * @return string
      */
     public static function movies( $atts ) {
+        if ( ! masvideos_is_post_type_enabled( 'movie' ) ) {
+            return '';
+        }
+
         $atts = (array) $atts;
         $type = 'movies';
 
@@ -235,6 +259,10 @@ class MasVideos_Shortcodes {
      * @return string
      */
     public static function movie_playlists( $atts ) {
+        if ( ! masvideos_is_post_type_enabled( 'movie_playlist' ) ) {
+            return '';
+        }
+
         $atts = (array) $atts;
         $type = 'movie_playlists';
 
@@ -266,6 +294,10 @@ class MasVideos_Shortcodes {
      * @return string
      */
     public static function upload_video( $atts ) {
+        if ( ! masvideos_is_post_type_enabled( 'video' ) ) {
+            return '';
+        }
+
         return self::shortcode_wrapper( array( 'MasVideos_Shortcode_My_Account', 'edit_video' ), $atts );
     }
 
@@ -296,6 +328,10 @@ class MasVideos_Shortcodes {
      * @return string
      */
     public static function manage_playlists( $atts ) {
+        if ( ! masvideos_is_post_type_enabled( ! empty( $atts['post_type'] ) ? $atts['post_type'] : 'movie_playlist' ) ) {
+            return '';
+        }
+
         $atts = (array) $atts;
         return self::shortcode_wrapper( array( 'MasVideos_Shortcode_My_Account', 'manage_playlists' ), $atts, array( 'class' => 'masvideos masvideos-edit-manage-playlists' ) );
     }
@@ -307,6 +343,10 @@ class MasVideos_Shortcodes {
      * @return string
      */
     public static function history( $atts ) {
+        if ( ! masvideos_is_post_type_enabled( ! empty( $atts['post_type'] ) ? $atts['post_type'] : 'movie' ) ) {
+            return '';
+        }
+
         $atts = (array) $atts;
         return self::shortcode_wrapper( array( 'MasVideos_Shortcode_My_Account', 'history' ), $atts, array( 'class' => 'masvideos masvideos-history' ) );
     }
