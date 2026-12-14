@@ -322,50 +322,56 @@ class MasVideos_Post_Data {
     public static function sync_person_credits_on_delete( $post_id ) {
         $post_type = get_post_type( $post_id );
 
-        if ( 'movie' === $post_type ) {
-            $movie = masvideos_get_movie( $post_id );
-            if ( $movie && is_a( $movie, 'MasVideos_Movie' ) ) {
-                self::remove_credit_from_persons( $post_id, $movie->get_cast( 'edit' ), 'movie_cast' );
-                self::remove_credit_from_persons( $post_id, $movie->get_crew( 'edit' ), 'movie_crew' );
-            }
-        } elseif ( 'tv_show' === $post_type ) {
-            $tv_show = masvideos_get_tv_show( $post_id );
-            if ( $tv_show && is_a( $tv_show, 'MasVideos_TV_Show' ) ) {
-                self::remove_credit_from_persons( $post_id, $tv_show->get_cast( 'edit' ), 'tv_show_cast' );
-                self::remove_credit_from_persons( $post_id, $tv_show->get_crew( 'edit' ), 'tv_show_crew' );
-            }
-        }
-    }
-
-    /**
-     * Remove a credit ID from each person listed in a cast or crew array.
-     *
-     * @param int    $credit_id  Movie or TV show ID to remove.
-     * @param array  $items      Cast or crew entries containing 'id' keys.
-     * @param string $credit_key Person credit prop key (movie_cast, movie_crew, tv_show_cast, tv_show_crew).
-     */
-    private static function remove_credit_from_persons( $credit_id, $items, $credit_key ) {
-        if ( empty( $items ) || ! is_array( $items ) ) {
+        if ( ! in_array( $post_type, array( 'movie', 'tv_show' ), true ) ) {
             return;
         }
 
-        $credit_id  = absint( $credit_id );
-        $person_ids = array_unique( array_filter( array_map( 'absint', wp_list_pluck( $items, 'id' ) ) ) );
+        // Loading the full title sorts credits by position, which legacy rows may lack.
+        $people = array();
+        foreach ( array( 'cast', 'crew' ) as $role ) {
+            $rows = get_post_meta( $post_id, '_' . $role, true );
+            if ( ! is_array( $rows ) ) {
+                continue;
+            }
+            foreach ( $rows as $row ) {
+                if ( ! is_array( $row ) || ! isset( $row['id'] ) ) {
+                    continue;
+                }
+                $id = $row['id'];
+                if ( ( is_int( $id ) || is_string( $id ) ) && preg_match( '/^[0-9]+$/D', (string) $id ) && (int) $id > 0 ) {
+                    $people[ (int) $id ][ $post_type . '_' . $role ] = true;
+                }
+            }
+        }
 
-        foreach ( $person_ids as $person_id ) {
+        foreach ( $people as $person_id => $roles ) {
+            if ( 'person' !== get_post_type( $person_id ) ) {
+                continue;
+            }
             $person = masvideos_get_person( $person_id );
-            if ( ! $person || ! is_a( $person, 'MasVideos_Person' ) ) {
+            if ( ! ( $person instanceof MasVideos_Person ) ) {
                 continue;
             }
 
-            $credits = $person->{"get_{$credit_key}"}( 'edit' );
-            if ( empty( $credits ) || ! is_array( $credits ) ) {
-                continue;
-            }
+            $changed = false;
+            foreach ( array_keys( $roles ) as $key ) {
+                $credits = $person->{"get_{$key}"}( 'edit' );
+                if ( ! is_array( $credits ) ) {
+                    continue;
+                }
 
-            $updated_credits = array_values( array_diff( array_map( 'absint', $credits ), array( $credit_id ) ) );
-            if ( count( $updated_credits ) !== count( $credits ) ) {
-                $person->{"set_{$credit_key}"}( $updated_credits );
+                $remaining = array_filter(
+                    $credits,
+                    static function ( $id ) use ( $post_id ) {
+                        return ! in_array( $id, array( (int) $post_id, (string) $post_id ), true );
+                    }
+                );
+                if ( count( $remaining ) !== count( $credits ) ) {
+                    $person->{"set_{$key}"}( array_values( $remaining ) );
+                    $changed = true;
+                }
+            }
+            if ( $changed ) {
                 $person->save();
             }
         }
