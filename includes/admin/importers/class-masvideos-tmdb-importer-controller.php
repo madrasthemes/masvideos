@@ -503,23 +503,23 @@ class MasVideos_TMDB_Importer_Controller {
      * @return string TMDB-compatible language code (e.g. `en`, `de-DE`).
      */
     protected function normalize_tmdb_language( $locale ) {
-        $locale = trim( (string) $locale );
-        if ( '' === $locale ) {
+        if ( ! is_string( $locale ) ) {
             return 'en';
         }
 
-        $parts = array_values( array_filter( explode( '_', str_replace( '-', '_', $locale ) ) ) );
-        if ( empty( $parts ) ) {
+        $parts = explode( '-', str_replace( '_', '-', trim( $locale ) ) );
+        if ( ! preg_match( '/^[a-z]{2,3}$/iD', $parts[0] ) ) {
             return 'en';
         }
 
-        // Keep at most <language>-<region> (e.g. de_DE_formal -> de-DE) since TMDB ignores 3+ subtag variants.
-        $parts = array_slice( $parts, 0, 2 );
-        if ( 2 === count( $parts ) && strlen( $parts[1] ) > 2 ) {
-            return $parts[0];
+        $language = strtolower( $parts[0] );
+        // A script subtag can precede the region (e.g. zh_Hant_TW).
+        $index = isset( $parts[1] ) && preg_match( '/^[a-z]{4}$/iD', $parts[1] ) ? 2 : 1;
+        if ( isset( $parts[ $index ] ) && preg_match( '/^[a-z]{2}$/iD', $parts[ $index ] ) ) {
+            return $language . '-' . strtoupper( $parts[ $index ] );
         }
 
-        return implode( '-', $parts );
+        return $language;
     }
 
     /**
