@@ -244,29 +244,35 @@ class MasVideos_Test_Movie_CSV_Importer extends MasVideos_Unit_Test_Case {
 		$this->assertInstanceOf( 'MasVideos_Movie', $movie );
 		$this->assertSame( '7.2', (string) $movie->get_average_rating( 'edit' ) );
 
-		// Updating with an empty vote_average cell preserves existing 7.2 rating.
-		$update_csv = $this->create_csv(
-			array(
-				array( 'ID', 'Title', 'vote_average' ),
-				array( (string) $movie_id, 'Rated Movie', '' ),
-			)
-		);
+		// Invalid or empty cells preserve the rating. Both endpoints are valid.
+		foreach ( array( '', 'N/A', '7,2', '-1', '12', '0', '10' ) as $value ) {
+			$update_csv = $this->create_csv(
+				array(
+					array( 'ID', 'Title', 'vote_average' ),
+					array( (string) $movie_id, 'Rated Movie', $value ),
+				)
+			);
 
-		$updater = new MasVideos_Movie_CSV_Importer(
-			$update_csv,
-			array(
-				'mapping'         => array(
-					'ID'           => 'id',
-					'Title'        => 'name',
-					'vote_average' => 'average_rating',
-				),
-				'parse'           => true,
-				'update_existing' => true,
-			)
-		);
+			$updater = new MasVideos_Movie_CSV_Importer(
+				$update_csv,
+				array(
+					'mapping'         => array(
+						'ID'           => 'id',
+						'Title'        => 'name',
+						'vote_average' => 'average_rating',
+					),
+					'parse'           => true,
+					'update_existing' => true,
+				)
+			);
 
-		$updater->import();
-		$updated_movie = masvideos_get_movie( $movie_id );
-		$this->assertSame( '7.2', (string) $updated_movie->get_average_rating( 'edit' ) );
+			$results = $updater->import();
+			$this->assertEmpty( $results['failed'], $value );
+			$this->assertEmpty( $results['skipped'], $value );
+			$this->assertSame( array( $movie_id ), $results['updated'], $value );
+
+			$expected = in_array( $value, array( '0', '10' ), true ) ? $value : '7.2';
+			$this->assertSame( $expected, (string) masvideos_get_movie( $movie_id )->get_average_rating( 'edit' ), $value );
+		}
 	}
 }

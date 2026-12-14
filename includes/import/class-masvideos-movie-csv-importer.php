@@ -309,6 +309,22 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 	}
 
 	/**
+	 * Skip empty or invalid ratings so updates preserve the existing value.
+	 *
+	 * @param string $value CSV field.
+	 * @return float|string Rating from 0 to 10, or an empty string to skip.
+	 */
+	public function parse_average_rating_field( $value ) {
+		$value = trim( $value );
+		if ( ! is_numeric( $value ) ) {
+			return '';
+		}
+
+		$rating = (float) $value;
+		return $rating >= 0 && $rating <= 10 ? $rating : '';
+	}
+
+	/**
 	 * Parse a category field from a CSV.
 	 * Categories are separated by commas and subgenres are "parent > subcategory".
 	 *
@@ -545,7 +561,7 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 			'movie_release_date'     => array( $this, 'parse_date_field' ),
 			'movie_run_time'         => array( $this, 'parse_skip_field' ),
 			'movie_censor_rating'    => array( $this, 'parse_skip_field' ),
-			'average_rating'         => array( $this, 'parse_float_field' ),
+			'average_rating'         => array( $this, 'parse_average_rating_field' ),
 			'menu_order'             => 'intval',
 			'recommended_movie_ids'  => array( $this, 'parse_relative_comma_field' ),
 			'related_video_ids'      => array( $this, 'parse_relative_comma_field' ),
