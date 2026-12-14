@@ -113,6 +113,9 @@ function masvideos_get_account_menu_items() {
         'user-logout'       => esc_html__( 'Logout', 'masvideos' ),
     );
 
+    $items     = masvideos_enabled_account_endpoints( $items );
+    $endpoints = masvideos_enabled_account_endpoints( $endpoints );
+
     // Remove missing endpoints.
     foreach ( $endpoints as $endpoint_id => $endpoint ) {
         if ( empty( $endpoint ) ) {

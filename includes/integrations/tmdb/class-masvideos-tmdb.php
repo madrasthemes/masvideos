@@ -219,7 +219,7 @@ class MasVideos_TMDB {
     private function _call($action, $appendToResponse = '') {
         $append_to_response = is_array( $appendToResponse ) ? implode( ',', $appendToResponse ) : $appendToResponse;
 
-        $url = $this->api_url . $action . '?api_key=' . $this->getConfig()->getAPIKey() . '&language=' . $this->getConfig()->getLang() . '&append_to_response=' . $append_to_response . '&include_adult='. $this->getConfig()->getAdult();
+        $url = $this->api_url . $action . '?api_key=' . $this->getConfig()->getAPIKey() . '&language=' . rawurlencode( $this->getConfig()->getLang() ) . '&append_to_response=' . $append_to_response . '&include_adult='. $this->getConfig()->getAdult();
 
         if ( $this->getConfig()->getDebug() ) {
             // Show only the endpoint path, never the API key or full query string, and escape it (MV-14).

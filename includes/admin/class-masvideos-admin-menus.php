@@ -136,9 +136,13 @@ class MasVideos_Admin_Menus {
             if ( 'masvideos' === $item ) {
                 $masvideos_menu_order[] = 'separator-masvideos';
                 $masvideos_menu_order[] = $item;
-                $masvideos_menu_order[] = 'edit.php?post_type=video';
-                unset( $menu_order[ $masvideos_separator ] );
-                unset( $menu_order[ $masvideos_video ] );
+                if ( false !== $masvideos_video && masvideos_is_post_type_enabled( 'video' ) ) {
+                    $masvideos_menu_order[] = 'edit.php?post_type=video';
+                    unset( $menu_order[ $masvideos_video ] );
+                }
+                if ( false !== $masvideos_separator ) {
+                    unset( $menu_order[ $masvideos_separator ] );
+                }
             } elseif ( ! in_array( $item, array( 'separator-masvideos' ), true ) ) {
                 $masvideos_menu_order[] = $item;
             }

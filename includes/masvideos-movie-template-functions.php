@@ -946,6 +946,10 @@ if ( ! function_exists( 'masvideos_movie_related_videos' ) ) {
      * @param array $args Provided arguments.
      */
     function masvideos_movie_related_videos( $movie_id = false, $args = array() ) {
+        if ( ! masvideos_is_post_type_enabled( 'video' ) ) {
+            return;
+        }
+
         global $movie;
 
         $movie_id = $movie_id ? $movie_id : $movie->get_id();
@@ -1115,7 +1119,7 @@ if ( ! function_exists( 'masvideos_template_single_movie_description' ) ) {
     function masvideos_template_single_movie_description() {
         ?>
         <div class="movie__description">
-            <div><?php the_content(); ?></div>
+            <div><?php masvideos_the_single_description(); ?></div>
         </div>
         <?php
     }
@@ -1331,6 +1335,10 @@ if ( ! function_exists( 'masvideos_template_single_movie_cast_crew_tabs' ) ) {
      * Movie cast and crew tabs in the movie single.
      */
     function masvideos_template_single_movie_cast_crew_tabs() {
+        if ( ! masvideos_is_post_type_enabled( 'person' ) ) {
+            return;
+        }
+
         global $movie;
 
         $tabs = array();
@@ -1364,6 +1372,10 @@ if ( ! function_exists( 'masvideos_template_single_movie_cast_crew_tabs' ) ) {
 
 if ( ! function_exists( 'masvideos_template_single_movie_cast_tab' ) ) {
     function masvideos_template_single_movie_cast_tab() {
+        if ( ! masvideos_is_post_type_enabled( 'person' ) ) {
+            return;
+        }
+
         global $movie;
         $casts = $movie->get_cast();
 
@@ -1405,6 +1417,10 @@ if ( ! function_exists( 'masvideos_template_single_movie_cast_tab' ) ) {
 
 if ( ! function_exists( 'masvideos_template_single_movie_crew_tab' ) ) {
     function masvideos_template_single_movie_crew_tab() {
+        if ( ! masvideos_is_post_type_enabled( 'person' ) ) {
+            return;
+        }
+
         global $movie;
         $crews = $movie->get_crew();
         $category_based_crews = array();

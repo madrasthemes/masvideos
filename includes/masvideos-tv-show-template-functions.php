@@ -1234,7 +1234,7 @@ if ( ! function_exists( 'masvideos_template_single_tv_show_description' ) ) {
     function masvideos_template_single_tv_show_description() {
         ?>
         <div class="tv-show__description">
-            <div><?php the_content(); ?></div>
+            <div><?php masvideos_the_single_description(); ?></div>
         </div>
         <?php
     }
@@ -1355,6 +1355,10 @@ if ( ! function_exists( 'masvideos_template_single_tv_show_cast_crew_tabs' ) ) {
      * TV Show cast and crew tabs in the tv show single.
      */
     function masvideos_template_single_tv_show_cast_crew_tabs() {
+        if ( ! masvideos_is_post_type_enabled( 'person' ) ) {
+            return;
+        }
+
         global $tv_show;
 
         $tabs = array();
@@ -1388,6 +1392,10 @@ if ( ! function_exists( 'masvideos_template_single_tv_show_cast_crew_tabs' ) ) {
 
 if ( ! function_exists( 'masvideos_template_single_tv_show_cast_tab' ) ) {
     function masvideos_template_single_tv_show_cast_tab() {
+        if ( ! masvideos_is_post_type_enabled( 'person' ) ) {
+            return;
+        }
+
         global $tv_show;
         $casts = $tv_show->get_cast();
 
@@ -1424,6 +1432,10 @@ if ( ! function_exists( 'masvideos_template_single_tv_show_cast_tab' ) ) {
 
 if ( ! function_exists( 'masvideos_template_single_tv_show_crew_tab' ) ) {
     function masvideos_template_single_tv_show_crew_tab() {
+        if ( ! masvideos_is_post_type_enabled( 'person' ) ) {
+            return;
+        }
+
         global $tv_show;
         $crews = $tv_show->get_crew();
         $category_based_crews = array();

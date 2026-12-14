@@ -20,6 +20,19 @@ require MASVIDEOS_ABSPATH . 'includes/masvideos-movie-template-functions.php';
 require MASVIDEOS_ABSPATH . 'includes/masvideos-movie-playlist-template-functions.php';
 
 /**
+ * Reuse the filtered description when rendering inside the_content.
+ * Direct template renders still use the standard WordPress content pipeline.
+ */
+function masvideos_the_single_description() {
+    $content = apply_filters( 'masvideos_single_description_content', null );
+    if ( null === $content ) {
+        the_content();
+    } else {
+        echo $content; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Already filtered by the_content, including block and shortcode markup.
+    }
+}
+
+/**
  * Handle redirects before content is output - hooked into template_redirect so is_page works.
  */
 function masvideos_template_redirect() {
@@ -795,6 +808,10 @@ if ( ! function_exists( 'masvideos_account_videos' ) ) {
      * @param int $current_page Current page number.
      */
     function masvideos_account_videos( $current_page ) {
+        if ( ! masvideos_is_post_type_enabled( 'video' ) ) {
+            return;
+        }
+
         $current_page   = empty( $current_page ) ? 1 : absint( $current_page );
         $user_videos    = masvideos_get_videos(
             apply_filters(
@@ -824,6 +841,10 @@ if ( ! function_exists( 'masvideos_account_movie_playlists' ) ) {
      * My Account > Movie playlists template.
      */
     function masvideos_account_movie_playlists() {
+        if ( ! masvideos_is_post_type_enabled( 'movie_playlist' ) ) {
+            return;
+        }
+
         MasVideos_Shortcode_My_Account::manage_playlists( array( 'post_type' => 'movie_playlist' ) );
     }
 }
@@ -834,6 +855,10 @@ if ( ! function_exists( 'masvideos_account_video_playlists' ) ) {
      * My Account > Video playlists template.
      */
     function masvideos_account_video_playlists() {
+        if ( ! masvideos_is_post_type_enabled( 'video_playlist' ) ) {
+            return;
+        }
+
         MasVideos_Shortcode_My_Account::manage_playlists( array( 'post_type' => 'video_playlist' ) );
     }
 }
@@ -844,6 +869,10 @@ if ( ! function_exists( 'masvideos_account_tv_show_playlists' ) ) {
      * My Account > TV Show playlists template.
      */
     function masvideos_account_tv_show_playlists() {
+        if ( ! masvideos_is_post_type_enabled( 'tv_show_playlist' ) ) {
+            return;
+        }
+
         MasVideos_Shortcode_My_Account::manage_playlists( array( 'post_type' => 'tv_show_playlist' ) );
     }
 }

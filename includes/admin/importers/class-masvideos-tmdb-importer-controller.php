@@ -185,7 +185,12 @@ class MasVideos_TMDB_Importer_Controller {
             'top-rated-tv-shows'    => __( 'Top Rated TV Shows', 'masvideos' ),
             'discover-tv-shows'     => __( 'Discover TV Shows', 'masvideos' ),
         ) );
+        $type_options = array_filter( $type_options, array( $this, 'is_enabled_import' ), ARRAY_FILTER_USE_KEY );
         include dirname( __FILE__ ) . '/views/html-tmdb-import-fetch-form.php';
+    }
+
+    private function is_enabled_import( $type ) {
+        return is_string( $type ) && masvideos_is_post_type_enabled( false !== strpos( $type, 'tv-show' ) ? 'tv_show' : 'movie' );
     }
 
     /**
@@ -195,16 +200,17 @@ class MasVideos_TMDB_Importer_Controller {
         check_admin_referer( 'masvideos-tmdb-fetch-data' );
 
         $api_key  = get_option( 'masvideos_tmdb_api', '' );
-        $language = isset( $_POST['masvideos-tmdb-language'] )
-            ? str_replace( '_', '-', masvideos_clean( wp_unslash( $_POST['masvideos-tmdb-language'] ) ) )
-            : 'en';
+        $raw_lang = isset( $_POST['masvideos-tmdb-language'] )
+            ? masvideos_clean( wp_unslash( $_POST['masvideos-tmdb-language'] ) )
+            : '';
+        $language = $this->normalize_tmdb_language( $raw_lang );
 
         $type     = isset( $_POST['masvideos-tmdb-type'] ) ? masvideos_clean( wp_unslash( $_POST['masvideos-tmdb-type'] ) ) : '';
         $page     = isset( $_POST['masvideos-tmdb-page-number'] ) ? absint( $_POST['masvideos-tmdb-page-number'] ) : 1;
         $tmdb_id  = isset( $_POST['masvideos-tmdb-id'] ) ? absint( $_POST['masvideos-tmdb-id'] ) : 0;
         $keyword  = isset( $_POST['masvideos-tmdb-search-keyword'] ) ? masvideos_clean( wp_unslash( $_POST['masvideos-tmdb-search-keyword'] ) ) : '';
 
-        if ( empty( $api_key ) || empty( $type ) ) {
+        if ( empty( $api_key ) || empty( $type ) || ! $this->is_enabled_import( $type ) ) {
             return;
         }
 
@@ -491,6 +497,35 @@ class MasVideos_TMDB_Importer_Controller {
         exit;
     }
 
+    /**
+     * Normalize a WordPress locale string into a TMDB-compatible language tag.
+     *
+     * WordPress locales can be empty (for default en_US in wp_dropdown_languages()),
+     * use underscores (e.g. `de_DE`), or include variant suffixes (e.g. `de_DE_formal`,
+     * `de_CH_informal`, `pt_PT_ao90`) that TMDB rejects and falls back to English for.
+     *
+     * @param string $locale Raw locale value from the importer form.
+     * @return string TMDB-compatible language code (e.g. `en`, `de-DE`).
+     */
+    protected function normalize_tmdb_language( $locale ) {
+        if ( ! is_string( $locale ) ) {
+            return 'en';
+        }
+
+        $parts = explode( '-', str_replace( '_', '-', trim( $locale ) ) );
+        if ( ! preg_match( '/^[a-z]{2,3}$/iD', $parts[0] ) ) {
+            return 'en';
+        }
+
+        $language = strtolower( $parts[0] );
+        // A script subtag can precede the region (e.g. zh_Hant_TW).
+        $index = isset( $parts[1] ) && preg_match( '/^[a-z]{4}$/iD', $parts[1] ) ? 2 : 1;
+        if ( isset( $parts[ $index ] ) && preg_match( '/^[a-z]{2}$/iD', $parts[ $index ] ) ) {
+            return $language . '-' . strtoupper( $parts[ $index ] );
+        }
+
+        return $language;
+    }
 
     /**
      * Generate movie data array for CSV.
@@ -567,7 +602,7 @@ class MasVideos_TMDB_Importer_Controller {
 
             /* ================= ARRAY VALUES ================= */
 
-            if ( $key === 'credits' ) {
+            if ( $key === 'credits' && masvideos_is_post_type_enabled( 'person' ) ) {
 
                 $offset = max(
                     1,
@@ -752,7 +787,7 @@ class MasVideos_TMDB_Importer_Controller {
 
             /* ================= ARRAY VALUES ================= */
 
-            if ( $key === 'credits' ) {
+            if ( $key === 'credits' && masvideos_is_post_type_enabled( 'person' ) ) {
 
                 $offset = max( 1, (int) apply_filters(
                     'masvideos_tmdb_import_tv_show_cast_crew_offset',
@@ -927,6 +962,10 @@ class MasVideos_TMDB_Importer_Controller {
      * Import the results.
      */
     protected function import_form() {
+        if ( ! in_array( $this->type, array( 'movie', 'tv_show' ), true ) || ! masvideos_is_post_type_enabled( $this->type ) ) {
+            return;
+        }
+
         $action = admin_url( 'edit.php?post_type=' . $this->type . '&page=' . $this->type . '_importer' );
         $file_url = str_replace( ABSPATH, '', $this->file );
         if( isset( $_SERVER['DOCUMENT_ROOT'] ) ) {

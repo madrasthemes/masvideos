@@ -56,7 +56,9 @@ class MasVideos_Video_CSV_Importer extends MasVideos_Video_Importer {
             $this->params['mapping'] = array_combine( $this->params['mapping']['from'], $this->params['mapping']['to'] );
         }
 
-        $this->read_file();
+        if ( masvideos_is_post_type_enabled( 'video' ) ) {
+            $this->read_file();
+        }
     }
 
     /**
@@ -700,6 +702,14 @@ class MasVideos_Video_CSV_Importer extends MasVideos_Video_Importer {
      * @return array
      */
     public function import() {
+        if ( ! masvideos_is_post_type_enabled( 'video' ) ) {
+            return array(
+                'imported' => array(),
+                'updated'  => array(),
+                'skipped'  => array(),
+                'failed'   => array( new WP_Error( 'masvideos_disabled_type', __( 'This content type is disabled.', 'masvideos' ) ) ),
+            );
+        }
         $this->start_time = time();
         $index            = 0;
         $update_existing  = $this->params['update_existing'];

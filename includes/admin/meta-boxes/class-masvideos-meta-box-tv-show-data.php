@@ -41,8 +41,10 @@ class MasVideos_Meta_Box_TV_Show_Data {
         global $post, $thepostid, $tv_show_object;
 
         include 'views/html-tv-show-data-general.php';
-        include 'views/html-tv-show-data-cast-persons.php';
-        include 'views/html-tv-show-data-crew-persons.php';
+        if ( masvideos_is_post_type_enabled( 'person' ) ) {
+            include 'views/html-tv-show-data-cast-persons.php';
+            include 'views/html-tv-show-data-crew-persons.php';
+        }
         include 'views/html-tv-show-data-seasons.php';
         include 'views/html-tv-show-data-attributes.php';
     }
@@ -87,6 +89,10 @@ class MasVideos_Meta_Box_TV_Show_Data {
                 ),
             )
         );
+
+        if ( ! masvideos_is_post_type_enabled( 'person' ) ) {
+            unset( $tabs['cast'], $tabs['crew'] );
+        }
 
         // Sort tabs based on priority.
         uasort( $tabs, array( __CLASS__, 'tv_show_data_tabs_sort' ) );

@@ -159,7 +159,7 @@ class MasVideos_Query {
      * @return array
      */
     public function get_query_vars() {
-        return apply_filters( 'masvideos_get_query_vars', $this->query_vars );
+        return apply_filters( 'masvideos_get_query_vars', masvideos_enabled_account_endpoints( $this->query_vars ) );
     }
 
     /**
@@ -246,6 +246,10 @@ class MasVideos_Persons_Query {
      * @param WP_Query $q Query instance.
      */
     public function pre_get_posts( $q ) {
+        if ( ! masvideos_is_post_type_enabled( 'person' ) || ! post_type_exists( 'person' ) ) {
+            return;
+        }
+
         // We only want to affect the main query.
         if ( ! $q->is_main_query() ) {
             return;
@@ -312,7 +316,7 @@ class MasVideos_Persons_Query {
                 add_filter( 'wpseo_metadesc', array( $this, 'wpseo_metadesc' ) );
                 add_filter( 'wpseo_metakey', array( $this, 'wpseo_metakey' ) );
             }
-        } elseif ( ! $q->is_post_type_archive( 'person' ) && ! $q->is_tax( get_object_taxonomies( 'person' ) ) ) {
+        } elseif ( ! $q->is_post_type_archive( 'person' ) && ! masvideos_is_type_taxonomy( 'person', $q ) ) {
             // Only apply to person categories, the person post archive, the persons page, person tags, and person attribute taxonomies.
             return;
         }
@@ -654,6 +658,10 @@ class MasVideos_Episodes_Query {
      * @param WP_Query $q Query instance.
      */
     public function pre_get_posts( $q ) {
+        if ( ! masvideos_is_post_type_enabled( 'episode' ) || ! post_type_exists( 'episode' ) ) {
+            return;
+        }
+
         // We only want to affect the main query.
         if ( ! $q->is_main_query() ) {
             return;
@@ -720,7 +728,7 @@ class MasVideos_Episodes_Query {
                 add_filter( 'wpseo_metadesc', array( $this, 'wpseo_metadesc' ) );
                 add_filter( 'wpseo_metakey', array( $this, 'wpseo_metakey' ) );
             }
-        } elseif ( ! $q->is_post_type_archive( 'episode' ) && ! $q->is_tax( get_object_taxonomies( 'episode' ) ) ) {
+        } elseif ( ! $q->is_post_type_archive( 'episode' ) && ! masvideos_is_type_taxonomy( 'episode', $q ) ) {
             // Only apply to episode categories, the episode post archive, the episodes page, episode tags, and episode attribute taxonomies.
             return;
         }
@@ -1095,6 +1103,10 @@ class MasVideos_TV_Shows_Query {
      * @param WP_Query $q Query instance.
      */
     public function pre_get_posts( $q ) {
+        if ( ! masvideos_is_post_type_enabled( 'tv_show' ) || ! post_type_exists( 'tv_show' ) ) {
+            return;
+        }
+
         // We only want to affect the main query.
         if ( ! $q->is_main_query() ) {
             return;
@@ -1161,7 +1173,7 @@ class MasVideos_TV_Shows_Query {
                 add_filter( 'wpseo_metadesc', array( $this, 'wpseo_metadesc' ) );
                 add_filter( 'wpseo_metakey', array( $this, 'wpseo_metakey' ) );
             }
-        } elseif ( ! $q->is_post_type_archive( 'tv_show' ) && ! $q->is_tax( get_object_taxonomies( 'tv_show' ) ) ) {
+        } elseif ( ! $q->is_post_type_archive( 'tv_show' ) && ! masvideos_is_type_taxonomy( 'tv_show', $q ) ) {
             // Only apply to tv show categories, the tv show post archive, the tv shows page, tv show tags, and tv show attribute taxonomies.
             return;
         }
@@ -1529,6 +1541,10 @@ class MasVideos_Videos_Query {
      * @param WP_Query $q Query instance.
      */
     public function pre_get_posts( $q ) {
+        if ( ! masvideos_is_post_type_enabled( 'video' ) || ! post_type_exists( 'video' ) ) {
+            return;
+        }
+
         // We only want to affect the main query.
         if ( ! $q->is_main_query() ) {
             return;
@@ -1595,7 +1611,7 @@ class MasVideos_Videos_Query {
                 add_filter( 'wpseo_metadesc', array( $this, 'wpseo_metadesc' ) );
                 add_filter( 'wpseo_metakey', array( $this, 'wpseo_metakey' ) );
             }
-        } elseif ( ! $q->is_post_type_archive( 'video' ) && ! $q->is_tax( get_object_taxonomies( 'video' ) ) ) {
+        } elseif ( ! $q->is_post_type_archive( 'video' ) && ! masvideos_is_type_taxonomy( 'video', $q ) ) {
             // Only apply to video categories, the video post archive, the videos page, video tags, and video attribute taxonomies.
             return;
         }
@@ -1963,6 +1979,10 @@ class MasVideos_Movies_Query {
      * @param WP_Query $q Query instance.
      */
     public function pre_get_posts( $q ) {
+        if ( ! masvideos_is_post_type_enabled( 'movie' ) || ! post_type_exists( 'movie' ) ) {
+            return;
+        }
+
         // We only want to affect the main query.
         if ( ! $q->is_main_query() ) {
             return;
@@ -2029,7 +2049,7 @@ class MasVideos_Movies_Query {
                 add_filter( 'wpseo_metadesc', array( $this, 'wpseo_metadesc' ) );
                 add_filter( 'wpseo_metakey', array( $this, 'wpseo_metakey' ) );
             }
-        } elseif ( ! $q->is_post_type_archive( 'movie' ) && ! $q->is_tax( get_object_taxonomies( 'movie' ) ) ) {
+        } elseif ( ! $q->is_post_type_archive( 'movie' ) && ! masvideos_is_type_taxonomy( 'movie', $q ) ) {
             // Only apply to movie categories, the movie post archive, the movies page, movie tags, and movie attribute taxonomies.
             return;
         }

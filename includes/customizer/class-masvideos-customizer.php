@@ -81,19 +81,19 @@ class MasVideos_Customizer {
         $disable_post_types = array(
             'masvideos_disable_movies'   => array(
                 'label'       => esc_html__( 'Disable Movies', 'masvideos' ),
-                'description' => esc_html__( 'Check to disable the Movies custom post type.', 'masvideos' ),
+                'description' => esc_html__( 'Hide movies and movie playlists. Existing content is kept.', 'masvideos' ),
             ),
             'masvideos_disable_tv_shows' => array(
                 'label'       => esc_html__( 'Disable TV Shows', 'masvideos' ),
-                'description' => esc_html__( 'Check to disable the TV Shows custom post type.', 'masvideos' ),
+                'description' => esc_html__( 'Hide TV shows, episodes and TV show playlists. Existing content is kept.', 'masvideos' ),
             ),
             'masvideos_disable_videos'   => array(
                 'label'       => esc_html__( 'Disable Videos', 'masvideos' ),
-                'description' => esc_html__( 'Check to disable the Videos custom post type.', 'masvideos' ),
+                'description' => esc_html__( 'Hide videos, uploads and video playlists. Existing content is kept.', 'masvideos' ),
             ),
             'masvideos_disable_persons'  => array(
                 'label'       => esc_html__( 'Disable Persons', 'masvideos' ),
-                'description' => esc_html__( 'Check to disable the Persons custom post type.', 'masvideos' ),
+                'description' => esc_html__( 'Hide person pages and cast and crew listings. Existing credits are kept.', 'masvideos' ),
             ),
         );
 

@@ -56,7 +56,9 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 			$this->params['mapping'] = array_combine( $this->params['mapping']['from'], $this->params['mapping']['to'] );
 		}
 
-		$this->read_file();
+		if ( masvideos_is_post_type_enabled( 'movie' ) ) {
+			$this->read_file();
+		}
 	}
 
 	/**
@@ -309,6 +311,22 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 	}
 
 	/**
+	 * Skip empty or invalid ratings so updates preserve the existing value.
+	 *
+	 * @param string $value CSV field.
+	 * @return float|string Rating from 0 to 10, or an empty string to skip.
+	 */
+	public function parse_average_rating_field( $value ) {
+		$value = trim( $value );
+		if ( ! is_numeric( $value ) ) {
+			return '';
+		}
+
+		$rating = (float) $value;
+		return $rating >= 0 && $rating <= 10 ? $rating : '';
+	}
+
+	/**
 	 * Parse a category field from a CSV.
 	 * Categories are separated by commas and subgenres are "parent > subcategory".
 	 *
@@ -535,6 +553,7 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 			'genre_ids'              => array( $this, 'parse_genres_field' ),
 			'tag_ids'                => array( $this, 'parse_tags_field' ),
 			'images'                 => array( $this, 'parse_images_field' ),
+			'gallery_images'         => array( $this, 'parse_images_field' ),
 			'parent_id'              => array( $this, 'parse_relative_field' ),
 			'movie_choice'           => array( $this, 'parse_skip_field' ),
 			'movie_attachment_id'    => array( $this, 'parse_images_field' ),
@@ -544,6 +563,7 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 			'movie_release_date'     => array( $this, 'parse_date_field' ),
 			'movie_run_time'         => array( $this, 'parse_skip_field' ),
 			'movie_censor_rating'    => array( $this, 'parse_skip_field' ),
+			'average_rating'         => array( $this, 'parse_average_rating_field' ),
 			'menu_order'             => 'intval',
 			'recommended_movie_ids'  => array( $this, 'parse_relative_comma_field' ),
 			'related_video_ids'      => array( $this, 'parse_relative_comma_field' ),
@@ -581,9 +601,9 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 			if ( isset( $data_formatting[ $heading ] ) ) {
 				$callback = $data_formatting[ $heading ];
 			} else {
-				foreach ( $regex_match_data_formatting as $regex => $callback ) {
+				foreach ( $regex_match_data_formatting as $regex => $regex_callback ) {
 					if ( preg_match( $regex, $heading ) ) {
-						$callback = $callback;
+						$callback = $regex_callback;
 						break;
 					}
 				}
@@ -626,6 +646,15 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 			unset( $data['images'] );
 		}
 
+		// Dedicated gallery_images field merges with any extra URLs from images.
+		if ( isset( $data['gallery_images'] ) ) {
+			if ( ! empty( $data['gallery_images'] ) ) {
+				$existing_gallery              = isset( $data['raw_gallery_image_ids'] ) ? $data['raw_gallery_image_ids'] : array();
+				$data['raw_gallery_image_ids'] = array_values( array_unique( array_merge( $existing_gallery, $data['gallery_images'] ) ) );
+			}
+			unset( $data['gallery_images'] );
+		}
+
 		// Status is mapped from a special published field.
 		if ( isset( $data['published'] ) ) {
 			$statuses       = array(
@@ -636,6 +665,11 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 			$data['status'] = isset( $statuses[ $data['published'] ] ) ? $statuses[ $data['published'] ] : -1;
 
 			unset( $data['published'] );
+		}
+
+		// Do not overwrite an existing rating (or pass '' to round()) when the cell is empty.
+		if ( isset( $data['average_rating'] ) && '' === $data['average_rating'] ) {
+			unset( $data['average_rating'] );
 		}
 
 		// Handle special column names which span multiple columns.
@@ -890,6 +924,8 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 	 * Map and format raw data to known fields.
 	 */
 	protected function set_parsed_data() {
+		$skip_people = ! masvideos_is_post_type_enabled( 'person' );
+		$skip_videos = ! masvideos_is_post_type_enabled( 'video' );
 		$parse_functions = $this->get_formating_callback();
 		$mapped_keys     = $this->get_mapped_keys();
 		$use_mb          = function_exists( 'mb_convert_encoding' );
@@ -909,6 +945,12 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 
 			foreach ( $row as $id => $value ) {
 				// Skip ignored columns.
+				if ( $skip_people && preg_match( '/^(cast|crew):/', $mapped_keys[ $id ] ?? '' ) ) {
+				    continue;
+				}
+				if ( $skip_videos && 'related_video_ids' === ( $mapped_keys[ $id ] ?? '' ) ) {
+				    continue;
+				}
 				if ( empty( $mapped_keys[ $id ] ) ) {
 					continue;
 				}
@@ -964,6 +1006,14 @@ class MasVideos_Movie_CSV_Importer extends MasVideos_Movie_Importer {
 	 * @return array
 	 */
 	public function import() {
+		if ( ! masvideos_is_post_type_enabled( 'movie' ) ) {
+			return array(
+				'imported' => array(),
+				'updated'  => array(),
+				'skipped'  => array(),
+				'failed'   => array( new WP_Error( 'masvideos_disabled_type', __( 'This content type is disabled.', 'masvideos' ) ) ),
+			);
+		}
 		$this->start_time = time();
 		$index            = 0;
 		$update_existing  = $this->params['update_existing'];

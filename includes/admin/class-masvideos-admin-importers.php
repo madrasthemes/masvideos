@@ -31,46 +31,56 @@ class MasVideos_Admin_Importers {
 		add_action( 'admin_init', array( $this, 'register_importers' ) );
 		add_action( 'admin_head', array( $this, 'hide_from_menus' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'admin_scripts' ) );
-		add_action( 'wp_ajax_masvideos_do_ajax_person_import', array( $this, 'do_ajax_person_import' ) );
-		add_action( 'wp_ajax_masvideos_do_ajax_tv_show_import', array( $this, 'do_ajax_tv_show_import' ) );
-		add_action( 'wp_ajax_masvideos_do_ajax_video_import', array( $this, 'do_ajax_video_import' ) );
-		add_action( 'wp_ajax_masvideos_do_ajax_movie_import', array( $this, 'do_ajax_movie_import' ) );
 
 		// Register MasVideos importers.
-		$this->importers['person_importer'] = array(
-			'menu'       => 'edit.php?post_type=person',
-			'name'       => __( 'Person Import', 'masvideos' ),
-			'capability' => 'import',
-			'callback'   => array( $this, 'person_importer' ),
-		);
+		if ( masvideos_is_post_type_enabled( 'person' ) ) {
+			add_action( 'wp_ajax_masvideos_do_ajax_person_import', array( $this, 'do_ajax_person_import' ) );
+			$this->importers['person_importer'] = array(
+				'menu'       => 'edit.php?post_type=person',
+				'name'       => __( 'Person Import', 'masvideos' ),
+				'capability' => 'import',
+				'callback'   => array( $this, 'person_importer' ),
+			);
+		}
 
-		$this->importers['tv_show_importer'] = array(
-			'menu'       => 'edit.php?post_type=tv_show',
-			'name'       => __( 'TV Show Import', 'masvideos' ),
-			'capability' => 'import',
-			'callback'   => array( $this, 'tv_show_importer' ),
-		);
+		if ( masvideos_is_post_type_enabled( 'tv_show' ) ) {
+			add_action( 'wp_ajax_masvideos_do_ajax_tv_show_import', array( $this, 'do_ajax_tv_show_import' ) );
+			$this->importers['tv_show_importer'] = array(
+				'menu'       => 'edit.php?post_type=tv_show',
+				'name'       => __( 'TV Show Import', 'masvideos' ),
+				'capability' => 'import',
+				'callback'   => array( $this, 'tv_show_importer' ),
+			);
+		}
 
-		$this->importers['video_importer'] = array(
-			'menu'       => 'edit.php?post_type=video',
-			'name'       => __( 'Video Import', 'masvideos' ),
-			'capability' => 'import',
-			'callback'   => array( $this, 'video_importer' ),
-		);
+		if ( masvideos_is_post_type_enabled( 'video' ) ) {
+			add_action( 'wp_ajax_masvideos_do_ajax_video_import', array( $this, 'do_ajax_video_import' ) );
+			$this->importers['video_importer'] = array(
+				'menu'       => 'edit.php?post_type=video',
+				'name'       => __( 'Video Import', 'masvideos' ),
+				'capability' => 'import',
+				'callback'   => array( $this, 'video_importer' ),
+			);
+		}
 
-		$this->importers['movie_importer'] = array(
-			'menu'       => 'edit.php?post_type=movie',
-			'name'       => __( 'Movie Import', 'masvideos' ),
-			'capability' => 'import',
-			'callback'   => array( $this, 'movie_importer' ),
-		);
+		if ( masvideos_is_post_type_enabled( 'movie' ) ) {
+			add_action( 'wp_ajax_masvideos_do_ajax_movie_import', array( $this, 'do_ajax_movie_import' ) );
+			$this->importers['movie_importer'] = array(
+				'menu'       => 'edit.php?post_type=movie',
+				'name'       => __( 'Movie Import', 'masvideos' ),
+				'capability' => 'import',
+				'callback'   => array( $this, 'movie_importer' ),
+			);
+		}
 
-		$this->importers['tmdb_importer'] = array(
-			'menu'       => 'import.php',
-			'name'       => __( 'TMDB Import', 'masvideos' ),
-			'capability' => 'import',
-			'callback'   => array( $this, 'tmdb_importer' ),
-		);
+		if ( masvideos_is_post_type_enabled( 'movie' ) || masvideos_is_post_type_enabled( 'tv_show' ) ) {
+			$this->importers['tmdb_importer'] = array(
+				'menu'       => 'import.php',
+				'name'       => __( 'TMDB Import', 'masvideos' ),
+				'capability' => 'import',
+				'callback'   => array( $this, 'tmdb_importer' ),
+			);
+		}
 	}
 
 	/**
@@ -125,11 +135,21 @@ class MasVideos_Admin_Importers {
 	public function register_importers() {
 		if ( defined( 'WP_LOAD_IMPORTERS' ) ) {
 			add_action( 'import_start', array( $this, 'post_importer_compatibility' ) );
-			register_importer( 'masvideos_person_csv', __( 'MAS Videos Persons (CSV)', 'masvideos' ), __( 'Import <strong>persons</strong> to your website via a csv file.', 'masvideos' ), array( $this, 'person_importer' ) );
-			register_importer( 'masvideos_tv_show_csv', __( 'MAS Videos TV Shows (CSV)', 'masvideos' ), __( 'Import <strong>tv shows</strong> to your website via a csv file.', 'masvideos' ), array( $this, 'tv_show_importer' ) );
-			register_importer( 'masvideos_video_csv', __( 'MAS Videos Videos (CSV)', 'masvideos' ), __( 'Import <strong>videos</strong> to your website via a csv file.', 'masvideos' ), array( $this, 'video_importer' ) );
-			register_importer( 'masvideos_movie_csv', __( 'MAS Videos Movies (CSV)', 'masvideos' ), __( 'Import <strong>movies</strong> to your website via a csv file.', 'masvideos' ), array( $this, 'movie_importer' ) );
-			register_importer( 'masvideos_tmdb_import', __( 'MAS Videos TMDB Import', 'masvideos' ), __( 'Import <strong>movies, tv shows, persons</strong> to your website via TMDB API.', 'masvideos' ), array( $this, 'tmdb_importer' ) );
+			if ( isset( $this->importers['person_importer'] ) ) {
+				register_importer( 'masvideos_person_csv', __( 'MAS Videos Persons (CSV)', 'masvideos' ), __( 'Import <strong>persons</strong> to your website via a csv file.', 'masvideos' ), array( $this, 'person_importer' ) );
+			}
+			if ( isset( $this->importers['tv_show_importer'] ) ) {
+				register_importer( 'masvideos_tv_show_csv', __( 'MAS Videos TV Shows (CSV)', 'masvideos' ), __( 'Import <strong>tv shows</strong> to your website via a csv file.', 'masvideos' ), array( $this, 'tv_show_importer' ) );
+			}
+			if ( isset( $this->importers['video_importer'] ) ) {
+				register_importer( 'masvideos_video_csv', __( 'MAS Videos Videos (CSV)', 'masvideos' ), __( 'Import <strong>videos</strong> to your website via a csv file.', 'masvideos' ), array( $this, 'video_importer' ) );
+			}
+			if ( isset( $this->importers['movie_importer'] ) ) {
+				register_importer( 'masvideos_movie_csv', __( 'MAS Videos Movies (CSV)', 'masvideos' ), __( 'Import <strong>movies</strong> to your website via a csv file.', 'masvideos' ), array( $this, 'movie_importer' ) );
+			}
+			if ( isset( $this->importers['tmdb_importer'] ) ) {
+				register_importer( 'masvideos_tmdb_import', __( 'MAS Videos TMDB Import', 'masvideos' ), __( 'Import <strong>movies, tv shows, persons</strong> to your website via TMDB API.', 'masvideos' ), array( $this, 'tmdb_importer' ) );
+			}
 		}
 	}
 
@@ -153,7 +173,7 @@ class MasVideos_Admin_Importers {
 
 		if ( isset( $import_data['posts'] ) && ! empty( $import_data['posts'] ) ) {
 			foreach ( $import_data['posts'] as $post ) {
-				if ( in_array( $post['post_type'], array( 'tv_show', 'video', 'movie' ) ) && ! empty( $post['terms'] ) ) {
+				if ( in_array( $post['post_type'], array( 'tv_show', 'video', 'movie' ), true ) && masvideos_is_post_type_enabled( $post['post_type'] ) && ! empty( $post['terms'] ) ) {
 					foreach ( $post['terms'] as $term ) {
 						if ( strstr( $term['domain'], $post['post_type'] . '_' ) ) {
 							if ( ! taxonomy_exists( $term['domain'] ) ) {
@@ -295,7 +315,7 @@ class MasVideos_Admin_Importers {
 
 		check_ajax_referer( 'masvideos-person-import', 'security' );
 
-		if ( ! $this->import_allowed() || ! isset( $_POST['file'] ) ) { // PHPCS: input var ok.
+		if ( ! masvideos_is_post_type_enabled( 'person' ) || ! $this->import_allowed() || ! isset( $_POST['file'] ) ) { // PHPCS: input var ok.
 			wp_send_json_error( array( 'message' => __( 'Insufficient privileges to import persons.', 'masvideos' ) ) );
 		}
 
@@ -385,7 +405,7 @@ class MasVideos_Admin_Importers {
 
 		check_ajax_referer( 'masvideos-tv-show-import', 'security' );
 
-		if ( ! $this->import_allowed() || ! isset( $_POST['file'] ) ) { // PHPCS: input var ok.
+		if ( ! masvideos_is_post_type_enabled( 'tv_show' ) || ! $this->import_allowed() || ! isset( $_POST['file'] ) ) { // PHPCS: input var ok.
 			wp_send_json_error( array( 'message' => __( 'Insufficient privileges to import tv shows.', 'masvideos' ) ) );
 		}
 
@@ -475,7 +495,7 @@ class MasVideos_Admin_Importers {
 
 		check_ajax_referer( 'masvideos-video-import', 'security' );
 
-		if ( ! $this->import_allowed() || ! isset( $_POST['file'] ) ) { // PHPCS: input var ok.
+		if ( ! masvideos_is_post_type_enabled( 'video' ) || ! $this->import_allowed() || ! isset( $_POST['file'] ) ) { // PHPCS: input var ok.
 			wp_send_json_error( array( 'message' => __( 'Insufficient privileges to import videos.', 'masvideos' ) ) );
 		}
 
@@ -565,7 +585,7 @@ class MasVideos_Admin_Importers {
 
 		check_ajax_referer( 'masvideos-movie-import', 'security' );
 
-		if ( ! $this->import_allowed() || ! isset( $_POST['file'] ) ) { // PHPCS: input var ok.
+		if ( ! masvideos_is_post_type_enabled( 'movie' ) || ! $this->import_allowed() || ! isset( $_POST['file'] ) ) { // PHPCS: input var ok.
 			wp_send_json_error( array( 'message' => __( 'Insufficient privileges to import movies.', 'masvideos' ) ) );
 		}
 

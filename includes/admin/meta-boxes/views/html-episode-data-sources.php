@@ -33,4 +33,5 @@ if ( ! defined( 'ABSPATH' ) ) {
         <button type="button" class="button save_sources_episode button-primary"><?php esc_html_e( 'Save sources', 'masvideos' ); ?></button>
     </div>
     <?php do_action( 'masvideos_episode_options_sources' ); ?>
+    <input type="hidden" name="masvideos_episode_sources_present" value="1" />
 </div>

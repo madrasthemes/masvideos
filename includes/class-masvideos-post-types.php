@@ -30,6 +30,7 @@ class MasVideos_Post_Types {
 
         foreach ( array( 'masvideos_disable_movies', 'masvideos_disable_tv_shows', 'masvideos_disable_videos', 'masvideos_disable_persons' ) as $option ) {
             add_action( "add_option_{$option}", array( __CLASS__, 'queue_flush_rewrite_rules' ) );
+            add_action( "delete_option_{$option}", array( __CLASS__, 'queue_flush_rewrite_rules' ) );
             add_action( "update_option_{$option}", array( __CLASS__, 'queue_flush_rewrite_rules' ) );
         }
     }
@@ -1269,7 +1270,7 @@ class MasVideos_Post_Types {
      * @return bool
      */
     public static function gutenberg_can_edit_post_type( $can_edit, $post_type ) {
-        return in_array( $post_type, array( 'episode', 'tv_show', 'video', 'movie' ) ) ? false : $can_edit;
+        return masvideos_is_post_type_enabled( $post_type ) && in_array( $post_type, array( 'episode', 'tv_show', 'video', 'movie' ) ) ? false : $can_edit;
     }
 
     /**

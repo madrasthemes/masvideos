@@ -69,6 +69,9 @@ class MasVideos_Template_Loader {
         if ( self::$theme_support ) {
             add_filter( 'template_include', array( __CLASS__, 'template_loader' ) );
             add_filter( 'comments_template', array( __CLASS__, 'comments_template_loader' ) );
+        } else {
+            // Unsupported themes.
+            add_action( 'template_redirect', array( __CLASS__, 'unsupported_theme_init' ) );
         }
     }
 
@@ -119,31 +122,31 @@ class MasVideos_Template_Loader {
      * @return string
      */
     private static function get_template_loader_default_file() {
-        if ( is_singular( 'person' ) ) {
+        if ( masvideos_is_post_type_enabled( 'person' ) && is_singular( 'person' ) ) {
             $default_file = 'single-person.php';
         } elseif ( is_person_taxonomy() || is_persons() ) {
             $default_file = self::$theme_support ? 'archive-person.php' : '';
-        } elseif ( is_singular( 'episode' ) ) {
+        } elseif ( masvideos_is_post_type_enabled( 'episode' ) && is_singular( 'episode' ) ) {
             $default_file = 'single-episode.php';
         } elseif ( is_episode_taxonomy() || is_episodes() ) {
             $default_file = self::$theme_support ? 'archive-episode.php' : '';
-        } elseif ( is_singular( 'tv_show' ) ) {
+        } elseif ( masvideos_is_post_type_enabled( 'tv_show' ) && is_singular( 'tv_show' ) ) {
             $default_file = 'single-tv-show.php';
         } elseif ( is_tv_show_taxonomy() || is_tv_shows() ) {
             $default_file = self::$theme_support ? 'archive-tv-show.php' : '';
-        } elseif ( is_singular( 'tv_show_playlist' ) ) {
+        } elseif ( masvideos_is_post_type_enabled( 'tv_show_playlist' ) && is_singular( 'tv_show_playlist' ) ) {
             $default_file = 'single-tv-show-playlist.php';
-        } elseif ( is_singular( 'video' ) ) {
+        } elseif ( masvideos_is_post_type_enabled( 'video' ) && is_singular( 'video' ) ) {
             $default_file = 'single-video.php';
         } elseif ( is_video_taxonomy() || is_videos() ) {
             $default_file = self::$theme_support ? 'archive-video.php' : '';
-        } elseif ( is_singular( 'video_playlist' ) ) {
+        } elseif ( masvideos_is_post_type_enabled( 'video_playlist' ) && is_singular( 'video_playlist' ) ) {
             $default_file = 'single-video-playlist.php';
-        } elseif ( is_singular( 'movie' ) ) {
+        } elseif ( masvideos_is_post_type_enabled( 'movie' ) && is_singular( 'movie' ) ) {
             $default_file = 'single-movie.php';
         } elseif ( is_movie_taxonomy() || is_movies() ) {
             $default_file = self::$theme_support ? 'archive-movie.php' : '';
-        } elseif ( is_singular( 'movie_playlist' ) ) {
+        } elseif ( masvideos_is_post_type_enabled( 'movie_playlist' ) && is_singular( 'movie_playlist' ) ) {
             $default_file = 'single-movie-playlist.php';
         } else {
             $default_file = '';
@@ -166,7 +169,7 @@ class MasVideos_Template_Loader {
             $templates[] = get_page_template_slug();
         }
 
-        if ( is_singular( 'person' ) ) {
+        if ( masvideos_is_post_type_enabled( 'person' ) && is_singular( 'person' ) ) {
             $object       = get_queried_object();
             $name_decoded = urldecode( $object->post_name );
             if ( $name_decoded !== $object->post_name ) {
@@ -183,7 +186,7 @@ class MasVideos_Template_Loader {
             $templates[] = MasVideos()->template_path() . 'taxonomy-' . $object->taxonomy . '.php';
         }
 
-        if ( is_singular( 'episode' ) ) {
+        if ( masvideos_is_post_type_enabled( 'episode' ) && is_singular( 'episode' ) ) {
             $object       = get_queried_object();
             $name_decoded = urldecode( $object->post_name );
             if ( $name_decoded !== $object->post_name ) {
@@ -200,7 +203,7 @@ class MasVideos_Template_Loader {
             $templates[] = MasVideos()->template_path() . 'taxonomy-' . $object->taxonomy . '.php';
         }
 
-        if ( is_singular( 'tv_show' ) ) {
+        if ( masvideos_is_post_type_enabled( 'tv_show' ) && is_singular( 'tv_show' ) ) {
             $object       = get_queried_object();
             $name_decoded = urldecode( $object->post_name );
             if ( $name_decoded !== $object->post_name ) {
@@ -217,7 +220,7 @@ class MasVideos_Template_Loader {
             $templates[] = MasVideos()->template_path() . 'taxonomy-' . $object->taxonomy . '.php';
         }
 
-        if ( is_singular( 'tv_show_playlist' ) ) {
+        if ( masvideos_is_post_type_enabled( 'tv_show_playlist' ) && is_singular( 'tv_show_playlist' ) ) {
             $object       = get_queried_object();
             $name_decoded = urldecode( $object->post_name );
             if ( $name_decoded !== $object->post_name ) {
@@ -226,7 +229,7 @@ class MasVideos_Template_Loader {
             $templates[] = "single-tv-show-playlist-{$object->post_name}.php";
         }
 
-        if ( is_singular( 'video' ) ) {
+        if ( masvideos_is_post_type_enabled( 'video' ) && is_singular( 'video' ) ) {
             $object       = get_queried_object();
             $name_decoded = urldecode( $object->post_name );
             if ( $name_decoded !== $object->post_name ) {
@@ -243,7 +246,7 @@ class MasVideos_Template_Loader {
             $templates[] = MasVideos()->template_path() . 'taxonomy-' . $object->taxonomy . '.php';
         }
 
-        if ( is_singular( 'video_playlist' ) ) {
+        if ( masvideos_is_post_type_enabled( 'video_playlist' ) && is_singular( 'video_playlist' ) ) {
             $object       = get_queried_object();
             $name_decoded = urldecode( $object->post_name );
             if ( $name_decoded !== $object->post_name ) {
@@ -252,7 +255,7 @@ class MasVideos_Template_Loader {
             $templates[] = "single-video-playlist-{$object->post_name}.php";
         }
 
-        if ( is_singular( 'movie' ) ) {
+        if ( masvideos_is_post_type_enabled( 'movie' ) && is_singular( 'movie' ) ) {
             $object       = get_queried_object();
             $name_decoded = urldecode( $object->post_name );
             if ( $name_decoded !== $object->post_name ) {
@@ -269,7 +272,7 @@ class MasVideos_Template_Loader {
             $templates[] = MasVideos()->template_path() . 'taxonomy-' . $object->taxonomy . '.php';
         }
 
-        if ( is_singular( 'movie_playlist' ) ) {
+        if ( masvideos_is_post_type_enabled( 'movie_playlist' ) && is_singular( 'movie_playlist' ) ) {
             $object       = get_queried_object();
             $name_decoded = urldecode( $object->post_name );
             if ( $name_decoded !== $object->post_name ) {
@@ -292,6 +295,9 @@ class MasVideos_Template_Loader {
      */
     public static function comments_template_loader( $template ) {
         $post_type = get_post_type();
+        if ( ! masvideos_is_post_type_enabled( $post_type ) ) {
+            return $template;
+        }
 
         if ( ! in_array( $post_type, array( 'episode', 'tv_show', 'video', 'movie' ) ) ) {
             return $template;
@@ -331,6 +337,94 @@ class MasVideos_Template_Loader {
             if ( file_exists( trailingslashit( $dir ) . $file_name ) ) {
                 return trailingslashit( $dir ) . $file_name;
             }
+        }
+    }
+
+    private const SINGLE_TYPES = array( 'video', 'movie', 'episode', 'tv_show', 'person', 'video_playlist', 'movie_playlist', 'tv_show_playlist' );
+
+    /** Register the fallback only for single MASVideos entries without theme support. */
+    public static function unsupported_theme_init() {
+        if ( current_theme_supports( 'masvideos' ) || ! is_singular( self::SINGLE_TYPES ) || is_feed() || is_embed() ) {
+            return;
+        }
+
+        // Themes with their own player or single layout can opt out per entry.
+        if ( masvideos_is_post_type_enabled( get_post_type( get_queried_object_id() ) ) && apply_filters( 'masvideos_enable_unsupported_theme_fallback', true, get_queried_object_id() ) ) {
+            // Run after core blocks, shortcodes and content formatting.
+            add_filter( 'the_content', array( __CLASS__, 'unsupported_theme_single_content_filter' ), PHP_INT_MAX );
+        }
+    }
+
+    /**
+     * Render the queried entry inside the theme's content area.
+     *
+     * @param string $content Filtered post content.
+     * @return string
+     */
+    public static function unsupported_theme_single_content_filter( $content ) {
+        static $rendering = false;
+
+        if ( $rendering || doing_filter( 'get_the_excerpt' ) || ! is_main_query() || ! in_the_loop() || ! is_singular( self::SINGLE_TYPES ) ) {
+            return $content;
+        }
+
+        $id = get_the_ID();
+        if ( ! $id || $id !== get_queried_object_id() || ! masvideos_is_post_type_enabled( get_post_type() ) || post_password_required() ) {
+            return $content;
+        }
+
+        $type      = get_post_type();
+        $summary   = "masvideos_single_{$type}_summary";
+        $title     = "masvideos_template_single_{$type}_title";
+        $tabs_hook = "masvideos_template_single_{$type}_tabs";
+        $description = static function ( $original ) use ( $id, $content ) {
+            return get_the_ID() === $id ? $content : $original;
+        };
+        $without_comments = static function ( $tabs ) use ( $id ) {
+            if ( ! is_array( $tabs ) || get_the_ID() !== $id ) {
+                return $tabs;
+            }
+            foreach ( $tabs as $key => $tab ) {
+                if ( 'comments_template' === ( $tab['callback'] ?? null ) ) {
+                    unset( $tabs[ $key ] );
+                }
+            }
+            return $tabs;
+        };
+
+        $rendering        = true;
+        $level            = ob_get_level();
+        $title_priority   = has_action( $summary, $title );
+        $comments_removed = false;
+        try {
+            if ( false !== $title_priority ) {
+                remove_action( $summary, $title, $title_priority );
+            }
+            if ( 'video' === $type ) {
+                $comments_removed = remove_action( 'masvideos_after_single_video_summary', 'comments_template', 60 );
+            }
+            add_filter( $tabs_hook, $without_comments, PHP_INT_MAX );
+            add_filter( 'masvideos_single_description_content', $description );
+
+            ob_start();
+            masvideos_get_template_part( 'content', 'single-' . str_replace( '_', '-', $type ) );
+            $output = ob_get_clean();
+            return '' !== trim( $output ) ? $output : $content;
+        } finally {
+            while ( ob_get_level() > $level ) {
+                if ( ! ob_end_clean() ) {
+                    break;
+                }
+            }
+            remove_filter( 'masvideos_single_description_content', $description );
+            remove_filter( $tabs_hook, $without_comments, PHP_INT_MAX );
+            if ( $comments_removed ) {
+                add_action( 'masvideos_after_single_video_summary', 'comments_template', 60 );
+            }
+            if ( false !== $title_priority ) {
+                add_action( $summary, $title, $title_priority );
+            }
+            $rendering = false;
         }
     }
 }

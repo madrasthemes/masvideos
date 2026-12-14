@@ -40,6 +40,9 @@ class MasVideos_Widget_Search extends MasVideos_Widget {
             ),
         );
 
+        $options = array_filter( $this->settings['post_type']['options'], 'masvideos_is_post_type_enabled', ARRAY_FILTER_USE_KEY );
+        $this->settings['post_type']['options'] = $options;
+        $this->settings['post_type']['std'] = array_key_first( $options );
         parent::__construct();
     }
 
@@ -52,6 +55,10 @@ class MasVideos_Widget_Search extends MasVideos_Widget {
      * @param array $instance Widget instance.
      */
     public function widget( $args, $instance ) {
+        if ( ! empty( $instance['post_type'] ) && ! masvideos_is_post_type_enabled( $instance['post_type'] ) ) {
+            return;
+        }
+
         $this->widget_start( $args, $instance );
 
         $function_name = 'masvideos_get_' . $instance['post_type'] . '_search_form';

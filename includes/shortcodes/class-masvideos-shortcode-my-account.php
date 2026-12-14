@@ -41,6 +41,10 @@ class MasVideos_Shortcode_My_Account {
      * @param array $atts Shortcode attributes.
      */
     public static function edit_video() {
+        if ( ! masvideos_is_post_type_enabled( 'video' ) ) {
+            return;
+        }
+
         if ( ! is_user_logged_in() ) {
             masvideos_get_template( 'myaccount/form-register-login.php' );
             return;
@@ -64,6 +68,13 @@ class MasVideos_Shortcode_My_Account {
             echo '<div class="masvideos-message masvideos-message--info masvideos-Message masvideos-Message--info masvideos-info">' . esc_html__( 'You do not have permission to upload or edit videos.', 'masvideos' ) . '</div>';
             return;
         }
+
+        // Ensure media uploader and edit-video scripts are loaded even when [mas_upload_video]
+        // is rendered outside the configured upload_video page (e.g. blocks or custom templates).
+        wp_enqueue_media();
+        wp_enqueue_script( 'selectWoo' );
+        wp_enqueue_style( 'select2' );
+        wp_enqueue_script( 'masvideos-edit-video' );
 
         $title = apply_filters( 'masvideos_my_account_upload_video_title', esc_html__( 'Upload video', 'masvideos' ) );
         $button_text = apply_filters( 'masvideos_my_account_upload_video_button_text', esc_html__( 'Submit video', 'masvideos' ) );
@@ -128,6 +139,9 @@ class MasVideos_Shortcode_My_Account {
     public static function manage_playlists( $atts ) {
         if ( is_user_logged_in() ) {
             $post_type = ! empty( $atts['post_type'] ) ? $atts['post_type'] : 'movie_playlist';
+            if ( ! masvideos_is_post_type_enabled( $post_type ) ) {
+                return;
+            }
 
             if( isset( $_GET['post'] ) && isset( $_GET['action'] ) && $_GET['action'] == 'edit' ) {
                 $id = isset( $_GET['post'] ) ? absint( $_GET['post'] ) : absint( get_query_var( 'post', 0 ) ); // WPCS: sanitization ok, input var ok, CSRF ok.
@@ -157,6 +171,9 @@ class MasVideos_Shortcode_My_Account {
     public static function history( $atts ) {
         if ( is_user_logged_in() ) {
             $post_type = ! empty( $atts['post_type'] ) ? $atts['post_type'] : 'movie';
+            if ( ! masvideos_is_post_type_enabled( $post_type ) ) {
+                return;
+            }
 
             $current_user_id = get_current_user_id();
 
