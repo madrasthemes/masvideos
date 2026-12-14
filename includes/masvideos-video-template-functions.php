@@ -827,7 +827,7 @@ if ( ! function_exists( 'masvideos_template_single_video_description' ) ) {
     function masvideos_template_single_video_description() {
         ?>
         <div class="single-video__description">
-            <div><?php the_content(); ?></div>
+            <div><?php masvideos_the_single_description(); ?></div>
         </div>
         <?php
     }

@@ -9,6 +9,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require dirname( __FILE__ ) . '/default.php';
-require dirname( __FILE__ ) . '/generic.php';
-require dirname( __FILE__ ) . '/wordpress.php';
+require_once dirname( __FILE__ ) . '/default.php';
+require_once dirname( __FILE__ ) . '/generic.php';
+require_once dirname( __FILE__ ) . '/wordpress.php';

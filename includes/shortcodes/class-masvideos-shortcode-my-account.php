@@ -65,6 +65,13 @@ class MasVideos_Shortcode_My_Account {
             return;
         }
 
+        // Ensure media uploader and edit-video scripts are loaded even when [mas_upload_video]
+        // is rendered outside the configured upload_video page (e.g. blocks or custom templates).
+        wp_enqueue_media();
+        wp_enqueue_script( 'selectWoo' );
+        wp_enqueue_style( 'select2' );
+        wp_enqueue_script( 'masvideos-edit-video' );
+
         $title = apply_filters( 'masvideos_my_account_upload_video_title', esc_html__( 'Upload video', 'masvideos' ) );
         $button_text = apply_filters( 'masvideos_my_account_upload_video_button_text', esc_html__( 'Submit video', 'masvideos' ) );
         $button_draft_text = apply_filters( 'masvideos_my_account_upload_video_button_draft_text', esc_html__( 'Save as Draft', 'masvideos' ) );

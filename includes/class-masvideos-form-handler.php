@@ -390,6 +390,8 @@ class MasVideos_Form_Handler {
         $allowed_statuses = ( isset( $fields['status']['options'] ) && is_array( $fields['status']['options'] ) ) ? array_keys( $fields['status']['options'] ) : array( 'pending' );
         $default_status   = in_array( 'pending', $allowed_statuses, true ) ? 'pending' : ( ! empty( $allowed_statuses ) ? $allowed_statuses[0] : 'pending' );
 
+        $has_attachment = false;
+        $has_method     = false;
         foreach ( $fields as $key => $field ) {
             if ( ! isset( $field['type'] ) ) {
                 $field['type'] = 'text';
@@ -476,9 +478,12 @@ class MasVideos_Form_Handler {
                 // Set prop in video object.
                 if ( 'title' === $key ) {
                     $video->set_name( $value );
-                } elseif ( 'video_attachment_id' === $key && ! empty( $value ) ) {
-                    $video->{"set_$key"}( $value );
-                    $video->{"set_video_choice"}( 'video_file' );
+                } elseif ( 'video_attachment_id' === $key ) {
+                    $has_attachment = ! empty( $value );
+                    $video->set_video_attachment_id( $value );
+                } elseif ( 'video_choice' === $key ) {
+                    $has_method = ! empty( $value );
+                    $video->set_video_choice( $value );
                 } elseif ( is_callable( array( $video, "set_$key" ) ) ) {
                     $video->{"set_$key"}( $value );
                 } else {
@@ -487,6 +492,11 @@ class MasVideos_Form_Handler {
             } catch ( Exception $e ) {
                 masvideos_add_notice( $e->getMessage(), 'error' );
             }
+        }
+
+        // Older forms may supply only an attachment. Hidden file fields must not override a chosen method.
+        if ( $has_attachment && ! $has_method ) {
+            $video->set_video_choice( 'video_file' );
         }
 
         // "Save as draft" button. 'draft' is always one of the offered statuses.

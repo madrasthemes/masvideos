@@ -75,6 +75,66 @@ class MasVideos_Test_Tmdb_Transport extends MasVideos_Unit_Test_Case {
 		return $ref->invoke( $tmdb, $action, $append );
 	}
 
+	private function normalize_locale( $locale ) {
+		if ( ! class_exists( 'WP_Importer' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/class-wp-importer.php';
+		}
+		if ( ! class_exists( 'MasVideos_TMDB_Importer_Controller' ) ) {
+			require MASVIDEOS_ABSPATH . 'includes/admin/importers/class-masvideos-tmdb-importer-controller.php';
+		}
+
+		$class  = new ReflectionClass( 'MasVideos_TMDB_Importer_Controller' );
+		$method = $class->getMethod( 'normalize_tmdb_language' );
+		$method->setAccessible( true );
+		return $method->invoke( $class->newInstanceWithoutConstructor(), $locale );
+	}
+
+	public function test_importer_normalizes_wordpress_locales() {
+		$cases = array(
+			''               => 'en',
+			'bad1_DE'        => 'en',
+			'de_DE'          => 'de-DE',
+			'de_DE_formal'   => 'de-DE',
+			'de_CH_informal' => 'de-CH',
+			'pt_PT_ao90'     => 'pt-PT',
+			'ca_valencia'    => 'ca',
+			'de_1'           => 'de',
+			'de_12'          => 'de',
+			'zh_Hant_TW'     => 'zh-TW',
+			'zh-Hans'        => 'zh',
+			' EN-gb '        => 'en-GB',
+			'ast'            => 'ast',
+		);
+
+		foreach ( $cases as $locale => $expected ) {
+			$this->assertSame( $expected, $this->normalize_locale( $locale ), $locale );
+		}
+	}
+
+	public function test_normalized_language_reaches_search_and_detail_requests() {
+		$tmdb = new MasVideos_TMDB(
+			array(
+				'apikey' => 'test',
+				'lang'   => $this->normalize_locale( 'de_DE_formal' ),
+			)
+		);
+
+		$this->requests  = array(); // Ignore the configuration request.
+		$this->http_body = wp_json_encode( array( 'results' => array() ) );
+		$tmdb->searchMovie( 'München' );
+		$tmdb->getMovie( 42, array() );
+		$tmdb->searchTVShow( 'München' );
+		$tmdb->getTVShow( 42, array() );
+
+		$paths = array( '/3/search/movie', '/3/movie/42', '/3/search/tv', '/3/tv/42' );
+		$this->assertCount( count( $paths ), $this->requests );
+		foreach ( $this->requests as $index => $request ) {
+			$this->assertSame( $paths[ $index ], wp_parse_url( $request['url'], PHP_URL_PATH ) );
+			parse_str( wp_parse_url( $request['url'], PHP_URL_QUERY ), $query );
+			$this->assertSame( 'de-DE', $query['language'], $paths[ $index ] );
+		}
+	}
+
 	public function test_requests_go_over_https_with_tls_verification() {
 		$this->new_tmdb(); // constructor performs the 'configuration' request
 
