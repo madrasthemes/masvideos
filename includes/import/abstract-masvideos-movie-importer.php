@@ -305,6 +305,19 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 				}
 			}
 
+			// read_attributes() skips unavailable taxonomies. Restore them before loading a partial update.
+			if ( ! empty( $data['id'] ) && ! empty( $data['raw_attributes'] ) ) {
+				$stored = get_post_meta( $data['id'], '_movie_attributes', true );
+				foreach ( (array) $stored as $entry ) {
+					if ( is_array( $entry ) && ! empty( $entry['is_taxonomy'] ) ) {
+						$taxonomy = $entry['name'] ?? '';
+						if ( ! is_string( $taxonomy ) || ! taxonomy_exists( $taxonomy ) ) {
+							$this->ensure_movie_taxonomy( $taxonomy );
+						}
+					}
+				}
+			}
+
 			$object   = $this->get_movie_object( $data );
 			$updating = false;
 
@@ -332,9 +345,10 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 			$this->set_meta_data( $object, $data );
 
 			$object = apply_filters( 'masvideos_movie_import_pre_insert_movie_object', $object, $data );
+
 			// Only turn attribute write failures into row errors for this import.
 			$attribute_error = null;
-			$on_error = static function ( $error, $movie ) use ( &$attribute_error, $object ) {
+			$on_error        = static function ( $error, $movie ) use ( &$attribute_error, $object ) {
 				if ( $movie === $object ) {
 					$attribute_error = $error;
 				}
@@ -692,15 +706,13 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 
 	/**
 	 * Get attribute taxonomy ID from the imported data.
-	 * If does not exists register a new attribute.
+	 * Create a definition when none exists and register its taxonomy for this request.
 	 *
 	 * @param  string $raw_name Attribute name.
 	 * @return int
 	 * @throws Exception If taxonomy cannot be loaded.
 	 */
 	public function get_attribute_taxonomy_id( $raw_name ) {
-		global $masvideos_attributes;
-
 		$labels = wp_list_pluck( masvideos_get_attribute_taxonomies( 'movie' ), 'attribute_label', 'attribute_name' );
 		$slug   = array_search( $raw_name, $labels, true );
 		if ( false === $slug ) {
@@ -721,13 +733,28 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 			}
 		}
 
-		// Use the persisted slug (creation may strip a movie_ prefix).
-		$taxonomy = masvideos_attribute_taxonomy_name_by_id( $attribute_id );
-		if ( ! $attribute_id || ! $taxonomy || strlen( $taxonomy ) > 32 ) {
+		if ( ! $attribute_id ) {
+			throw new Exception( __( 'Could not create the movie attribute.', 'masvideos' ), 400 );
+		}
+		$this->ensure_movie_taxonomy( masvideos_attribute_taxonomy_name_by_id( $attribute_id ) );
+		return $attribute_id;
+	}
+
+	/** Register only taxonomies backed by an existing movie attribute definition. */
+	private function ensure_movie_taxonomy( $taxonomy ) {
+		global $masvideos_attributes;
+
+		$definition = null;
+		foreach ( masvideos_get_attribute_taxonomies( 'movie' ) as $candidate ) {
+			if ( masvideos_attribute_taxonomy_name( 'movie', $candidate->attribute_name ) === $taxonomy ) {
+				$definition = $candidate;
+				break;
+			}
+		}
+		if ( ! $definition || ! $taxonomy || strlen( $taxonomy ) > 32 ) {
 			throw new Exception( __( 'Invalid movie attribute taxonomy.', 'masvideos' ), 400 );
 		}
 
-		// A previous batch may have created the definition after WordPress registered taxonomies.
 		if ( ! taxonomy_exists( $taxonomy ) ) {
 			$registered = register_taxonomy(
 				$taxonomy,
@@ -735,7 +762,7 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 				apply_filters(
 					'masvideos_taxonomy_args_' . $taxonomy,
 					array(
-						'labels'       => array( 'name' => $raw_name ),
+						'labels'       => array( 'name' => $definition->attribute_label ),
 						'hierarchical' => false,
 						'show_ui'      => false,
 						'query_var'    => true,
@@ -751,14 +778,7 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 			throw new Exception( __( 'The attribute taxonomy is not registered for movies.', 'masvideos' ), 400 );
 		}
 
-		foreach ( masvideos_get_attribute_taxonomies( 'movie' ) as $definition ) {
-			if ( (int) $definition->attribute_id === (int) $attribute_id ) {
-				$masvideos_attributes['movie'][ $taxonomy ] = $definition;
-				break;
-			}
-		}
-
-		return $attribute_id;
+		$masvideos_attributes['movie'][ $taxonomy ] = $definition;
 	}
 
 	/**
