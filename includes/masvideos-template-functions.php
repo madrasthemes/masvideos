@@ -20,6 +20,19 @@ require MASVIDEOS_ABSPATH . 'includes/masvideos-movie-template-functions.php';
 require MASVIDEOS_ABSPATH . 'includes/masvideos-movie-playlist-template-functions.php';
 
 /**
+ * Reuse the filtered description when rendering inside the_content.
+ * Direct template renders still use the standard WordPress content pipeline.
+ */
+function masvideos_the_single_description() {
+    $content = apply_filters( 'masvideos_single_description_content', null );
+    if ( null === $content ) {
+        the_content();
+    } else {
+        echo $content; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Already filtered by the_content, including block and shortcode markup.
+    }
+}
+
+/**
  * Handle redirects before content is output - hooked into template_redirect so is_page works.
  */
 function masvideos_template_redirect() {
