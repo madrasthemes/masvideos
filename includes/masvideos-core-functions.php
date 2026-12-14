@@ -848,6 +848,32 @@ function masvideos_is_episode_archive() {
 }
 
 /**
+ * Check if a MasVideos custom post type is enabled.
+ *
+ * @param string $post_type Post type slug.
+ * @return bool
+ */
+function masvideos_is_post_type_enabled( $post_type ) {
+    $option_map = array(
+        'movie'            => 'masvideos_disable_movies',
+        'movie_playlist'   => 'masvideos_disable_movies',
+        'tv_show'          => 'masvideos_disable_tv_shows',
+        'tv_show_playlist' => 'masvideos_disable_tv_shows',
+        'episode'          => 'masvideos_disable_tv_shows',
+        'video'            => 'masvideos_disable_videos',
+        'video_playlist'   => 'masvideos_disable_videos',
+        'person'           => 'masvideos_disable_persons',
+    );
+
+    $enabled = true;
+    if ( isset( $option_map[ $post_type ] ) ) {
+        $enabled = 'yes' !== get_option( $option_map[ $post_type ], 'no' );
+    }
+
+    return apply_filters( 'masvideos_is_post_type_enabled', $enabled, $post_type );
+}
+
+/**
  * Retrieves post term ids for a taxonomy.
  *
  * @since  1.0.0

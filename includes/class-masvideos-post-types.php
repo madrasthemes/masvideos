@@ -27,6 +27,11 @@ class MasVideos_Post_Types {
         add_action( 'masvideos_after_register_post_type', array( __CLASS__, 'maybe_flush_rewrite_rules' ) );
         add_action( 'masvideos_flush_rewrite_rules', array( __CLASS__, 'flush_rewrite_rules' ) );
         add_filter( 'gutenberg_can_edit_post_type', array( __CLASS__, 'gutenberg_can_edit_post_type' ), 10, 2 );
+
+        foreach ( array( 'masvideos_disable_movies', 'masvideos_disable_tv_shows', 'masvideos_disable_videos', 'masvideos_disable_persons' ) as $option ) {
+            add_action( "add_option_{$option}", array( __CLASS__, 'queue_flush_rewrite_rules' ) );
+            add_action( "update_option_{$option}", array( __CLASS__, 'queue_flush_rewrite_rules' ) );
+        }
     }
 
     /**
@@ -48,6 +53,7 @@ class MasVideos_Post_Types {
         $permalinks = masvideos_get_permalink_structure();
 
         // For Episodes
+        if ( masvideos_is_post_type_enabled( 'episode' ) ) {
         $supports   = array( 'title', 'editor', 'author', 'excerpt', 'thumbnail', 'comments', 'custom-fields', 'publicize', 'wpcom-markdown' );
         $episodes_page_id = masvideos_get_page_id( 'episodes' );
 
@@ -111,8 +117,10 @@ class MasVideos_Post_Types {
                 )
             )
         );
+        }
 
         // For TV Shows
+        if ( masvideos_is_post_type_enabled( 'tv_show' ) ) {
         $supports   = array( 'title', 'editor', 'author', 'excerpt', 'thumbnail', 'comments', 'custom-fields', 'publicize', 'wpcom-markdown' );
         $tv_shows_page_id = masvideos_get_page_id( 'tv_shows' );
 
@@ -230,8 +238,10 @@ class MasVideos_Post_Types {
                 )
             )
         );
+        }
 
         // For Videos
+        if ( masvideos_is_post_type_enabled( 'video' ) ) {
         $supports   = array( 'title', 'editor', 'author', 'excerpt', 'thumbnail', 'comments', 'custom-fields', 'publicize', 'wpcom-markdown' );
         $videos_page_id = masvideos_get_page_id( 'videos' );
 
@@ -349,8 +359,10 @@ class MasVideos_Post_Types {
                 )
             )
         );
+        }
 
         // For Movies
+        if ( masvideos_is_post_type_enabled( 'movie' ) ) {
         $supports   = array( 'title', 'editor', 'author', 'excerpt', 'thumbnail', 'comments', 'custom-fields', 'publicize', 'wpcom-markdown' );
         $movies_page_id = masvideos_get_page_id( 'movies' );
 
@@ -468,8 +480,10 @@ class MasVideos_Post_Types {
                 )
             )
         );
+        }
 
         // For Persons
+        if ( masvideos_is_post_type_enabled( 'person' ) ) {
         $supports   = array( 'title', 'editor', 'author', 'excerpt', 'thumbnail', 'comments', 'custom-fields', 'publicize', 'wpcom-markdown' );
         $persons_page_id = masvideos_get_page_id( 'persons' );
 
@@ -532,6 +546,7 @@ class MasVideos_Post_Types {
                 )
             )
         );
+        }
 
         do_action( 'masvideos_after_register_post_type' );
     }
@@ -555,7 +570,9 @@ class MasVideos_Post_Types {
         $source_post_types = array( 'video', 'movie', 'episode' );
 
         foreach ( $source_post_types as $post_type ) {
-            self::register_video_source_meta( $post_type );
+            if ( masvideos_is_post_type_enabled( $post_type ) ) {
+                self::register_video_source_meta( $post_type );
+            }
         }
 
         do_action( 'masvideos_after_register_post_meta' );
@@ -656,6 +673,7 @@ class MasVideos_Post_Types {
 
         $permalinks = masvideos_get_permalink_structure();
 
+        if ( masvideos_is_post_type_enabled( 'episode' ) ) {
         register_taxonomy(
             'episode_visibility',
             apply_filters( 'masvideos_taxonomy_objects_episode_visibility', array( 'episode' ) ),
@@ -751,7 +769,9 @@ class MasVideos_Post_Types {
                 )
             );
         }
+        }
 
+        if ( masvideos_is_post_type_enabled( 'tv_show' ) ) {
         register_taxonomy(
             'tv_show_visibility',
             apply_filters( 'masvideos_taxonomy_objects_tv_show_visibility', array( 'tv_show' ) ),
@@ -845,7 +865,9 @@ class MasVideos_Post_Types {
                 )
             )
         );
+        }
 
+        if ( masvideos_is_post_type_enabled( 'video' ) ) {
         register_taxonomy(
             'video_visibility',
             apply_filters( 'masvideos_taxonomy_objects_video_visibility', array( 'video' ) ),
@@ -939,7 +961,9 @@ class MasVideos_Post_Types {
                 )
             )
         );
+        }
 
+        if ( masvideos_is_post_type_enabled( 'movie' ) ) {
         register_taxonomy(
             'movie_visibility',
             apply_filters( 'masvideos_taxonomy_objects_movie_visibility', array( 'movie' ) ),
@@ -1033,7 +1057,9 @@ class MasVideos_Post_Types {
                 )
             )
         );
+        }
 
+        if ( masvideos_is_post_type_enabled( 'person' ) ) {
         register_taxonomy(
             'person_visibility',
             apply_filters( 'masvideos_taxonomy_objects_person_visibility', array( 'person' ) ),
@@ -1127,6 +1153,7 @@ class MasVideos_Post_Types {
                 )
             )
         );
+        }
 
         global $masvideos_attributes;
 
@@ -1135,6 +1162,10 @@ class MasVideos_Post_Types {
 
         if ( $attribute_taxonomies ) {
             foreach ( $attribute_taxonomies as $tax ) {
+                if ( ! masvideos_is_post_type_enabled( $tax->post_type ) ) {
+                    continue;
+                }
+
                 $name = masvideos_attribute_taxonomy_name( $tax->post_type, $tax->attribute_name );
 
                 if ( $name ) {
@@ -1205,6 +1236,13 @@ class MasVideos_Post_Types {
     }
 
     /**
+     * Queue rewrite rules flush.
+     */
+    public static function queue_flush_rewrite_rules() {
+        update_option( 'masvideos_queue_flush_rewrite_rules', 'yes' );
+    }
+
+    /**
      * Flush rules if the event is queued.
      *
      * @since 3.3.0
@@ -1239,14 +1277,12 @@ class MasVideos_Post_Types {
      */
     public static function support_jetpack_omnisearch() {
         if ( class_exists( 'Jetpack_Omnisearch_Posts' ) ) {
-            new Jetpack_Omnisearch_Posts( 'video' );
-            new Jetpack_Omnisearch_Posts( 'video_playlist' );
-            new Jetpack_Omnisearch_Posts( 'movie' );
-            new Jetpack_Omnisearch_Posts( 'movie_playlist' );
-            new Jetpack_Omnisearch_Posts( 'tv_show' );
-            new Jetpack_Omnisearch_Posts( 'tv_show_playlist' );
-            new Jetpack_Omnisearch_Posts( 'episode' );
-            new Jetpack_Omnisearch_Posts( 'person' );
+            $post_types = array( 'video', 'video_playlist', 'movie', 'movie_playlist', 'tv_show', 'tv_show_playlist', 'episode', 'person' );
+            foreach ( $post_types as $post_type ) {
+                if ( masvideos_is_post_type_enabled( $post_type ) ) {
+                    new Jetpack_Omnisearch_Posts( $post_type );
+                }
+            }
         }
     }
 
@@ -1257,14 +1293,12 @@ class MasVideos_Post_Types {
      * @return array
      */
     public static function rest_api_allowed_post_types( $post_types ) {
-        $post_types[] = 'video';
-        $post_types[] = 'video_playlist';
-        $post_types[] = 'movie';
-        $post_types[] = 'movie_playlist';
-        $post_types[] = 'tv_show';
-        $post_types[] = 'tv_show_playlist';
-        $post_types[] = 'episode';
-        $post_types[] = 'person';
+        $masvideos_post_types = array( 'video', 'video_playlist', 'movie', 'movie_playlist', 'tv_show', 'tv_show_playlist', 'episode', 'person' );
+        foreach ( $masvideos_post_types as $post_type ) {
+            if ( masvideos_is_post_type_enabled( $post_type ) ) {
+                $post_types[] = $post_type;
+            }
+        }
 
         return $post_types;
     }
