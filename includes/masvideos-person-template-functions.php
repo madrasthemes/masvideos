@@ -931,7 +931,7 @@ if ( ! function_exists( 'masvideos_template_single_person_description' ) ) {
     function masvideos_template_single_person_description() {
         ?>
         <div class="single-person__description">
-            <div><?php the_content(); ?></div>
+            <div><?php masvideos_the_single_description(); ?></div>
         </div>
         <?php
     }

@@ -337,73 +337,89 @@ class MasVideos_Template_Loader {
         }
     }
 
-    /**
-     * Unsupported theme compatibility methods.
-     */
+    private const SINGLE_TYPES = array( 'video', 'movie', 'episode', 'tv_show', 'person', 'video_playlist', 'movie_playlist', 'tv_show_playlist' );
 
-    /**
-     * Hook in methods to enhance the unsupported theme experience on pages.
-     *
-     * @since 1.0.0
-     */
+    /** Register the fallback only for single MASVideos entries without theme support. */
     public static function unsupported_theme_init() {
-        $supported_post_types = array(
-            'video',
-            'movie',
-            'episode',
-            'tv_show',
-            'person',
-            'video_playlist',
-            'movie_playlist',
-            'tv_show_playlist',
-        );
+        if ( current_theme_supports( 'masvideos' ) || ! is_singular( self::SINGLE_TYPES ) || is_feed() || is_embed() ) {
+            return;
+        }
 
-        if ( is_singular( $supported_post_types ) ) {
-            add_filter( 'the_content', array( __CLASS__, 'unsupported_theme_single_content_filter' ) );
-
-            // Remove duplicate single titles since unsupported themes render the post title.
-            remove_action( 'masvideos_single_person_summary', 'masvideos_template_single_person_title', 50 );
-            remove_action( 'masvideos_single_episode_summary', 'masvideos_template_single_episode_title', 5 );
-            remove_action( 'masvideos_single_tv_show_summary', 'masvideos_template_single_tv_show_title', 5 );
-            remove_action( 'masvideos_single_video_summary', 'masvideos_template_single_video_title', 5 );
-            remove_action( 'masvideos_single_movie_summary', 'masvideos_template_single_movie_title', 5 );
-            remove_action( 'masvideos_single_tv_show_playlist_summary', 'masvideos_template_single_tv_show_playlist_title', 10 );
-            remove_action( 'masvideos_single_video_playlist_summary', 'masvideos_template_single_video_playlist_title', 10 );
-            remove_action( 'masvideos_single_movie_playlist_summary', 'masvideos_template_single_movie_playlist_title', 10 );
+        // Themes with their own player or single layout can opt out per entry.
+        if ( apply_filters( 'masvideos_enable_unsupported_theme_fallback', true, get_queried_object_id() ) ) {
+            // Run after core blocks, shortcodes and content formatting.
+            add_filter( 'the_content', array( __CLASS__, 'unsupported_theme_single_content_filter' ), PHP_INT_MAX );
         }
     }
 
     /**
-     * Filter the_content to render MasVideos single templates on unsupported themes.
+     * Render the queried entry inside the theme's content area.
      *
-     * @param string $content Post content.
+     * @param string $content Filtered post content.
      * @return string
      */
     public static function unsupported_theme_single_content_filter( $content ) {
-        global $wp_query;
+        static $rendering = false;
 
-        if ( ! is_main_query() || ! in_the_loop() || ! $wp_query->is_singular() ) {
+        if ( $rendering || doing_filter( 'get_the_excerpt' ) || ! is_main_query() || ! in_the_loop() || ! is_singular( self::SINGLE_TYPES ) ) {
             return $content;
         }
 
-        $post_type = get_post_type();
-        if ( ! $post_type ) {
+        $id = get_the_ID();
+        if ( ! $id || $id !== get_queried_object_id() || post_password_required() ) {
             return $content;
         }
 
-        // Remove filter to prevent infinite recursion when the template calls the_content().
-        remove_filter( 'the_content', array( __CLASS__, 'unsupported_theme_single_content_filter' ) );
+        $type = get_post_type();
+        $summary = "masvideos_single_{$type}_summary";
+        $title = "masvideos_template_single_{$type}_title";
+        $tabs_hook = "masvideos_template_single_{$type}_tabs";
+        $description = static function ( $original ) use ( $id, $content ) {
+            return get_the_ID() === $id ? $content : $original;
+        };
+        $without_comments = static function ( $tabs ) {
+            foreach ( $tabs as $key => $tab ) {
+                if ( 'comments_template' === ( $tab['callback'] ?? null ) ) {
+                    unset( $tabs[ $key ] );
+                }
+            }
+            return $tabs;
+        };
 
-        $slug = 'single-' . str_replace( '_', '-', $post_type );
+        $rendering = true;
+        $level = ob_get_level();
+        $title_priority = has_action( $summary, $title );
+        $comments_removed = false;
+        try {
+            if ( false !== $title_priority ) {
+                remove_action( $summary, $title, $title_priority );
+            }
+            if ( 'video' === $type ) {
+                $comments_removed = remove_action( 'masvideos_after_single_video_summary', 'comments_template', 60 );
+            }
+            add_filter( $tabs_hook, $without_comments, PHP_INT_MAX );
+            add_filter( 'masvideos_single_description_content', $description );
 
-        ob_start();
-        masvideos_get_template_part( 'content', $slug );
-        $output = ob_get_clean();
-
-        // Re-attach in case another loop runs on the same request.
-        add_filter( 'the_content', array( __CLASS__, 'unsupported_theme_single_content_filter' ) );
-
-        return $output ? $output : $content;
+            ob_start();
+            masvideos_get_template_part( 'content', 'single-' . str_replace( '_', '-', $type ) );
+            $output = ob_get_clean();
+            return '' !== trim( $output ) ? $output : $content;
+        } finally {
+            while ( ob_get_level() > $level ) {
+                if ( ! ob_end_clean() ) {
+                    break;
+                }
+            }
+            remove_filter( 'masvideos_single_description_content', $description );
+            remove_filter( $tabs_hook, $without_comments, PHP_INT_MAX );
+            if ( $comments_removed ) {
+                add_action( 'masvideos_after_single_video_summary', 'comments_template', 60 );
+            }
+            if ( false !== $title_priority ) {
+                add_action( $summary, $title, $title_priority );
+            }
+            $rendering = false;
+        }
     }
 }
 

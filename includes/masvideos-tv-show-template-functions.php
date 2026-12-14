@@ -1234,7 +1234,7 @@ if ( ! function_exists( 'masvideos_template_single_tv_show_description' ) ) {
     function masvideos_template_single_tv_show_description() {
         ?>
         <div class="tv-show__description">
-            <div><?php the_content(); ?></div>
+            <div><?php masvideos_the_single_description(); ?></div>
         </div>
         <?php
     }

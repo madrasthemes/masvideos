@@ -1115,7 +1115,7 @@ if ( ! function_exists( 'masvideos_template_single_movie_description' ) ) {
     function masvideos_template_single_movie_description() {
         ?>
         <div class="movie__description">
-            <div><?php the_content(); ?></div>
+            <div><?php masvideos_the_single_description(); ?></div>
         </div>
         <?php
     }
