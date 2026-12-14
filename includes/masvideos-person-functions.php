@@ -553,3 +553,58 @@ function masvideos_get_person_id_by_tmdb_id( $tmdb_id ) {
     $data_store = MasVideos_Data_Store::load( 'person' );
     return $data_store->get_person_id_by_tmdb_id( $tmdb_id );
 }
+
+/**
+ * Filter person credit IDs to only include existing, published posts of the expected post type.
+ *
+ * @param  array  $credit_ids Array of movie or TV show IDs.
+ * @param  string $post_type  Expected post type ('movie' or 'tv_show').
+ * @return array
+ */
+function masvideos_get_valid_person_credit_ids( $credit_ids, $post_type ) {
+    if ( ! is_array( $credit_ids ) || ! in_array( $post_type, array( 'movie', 'tv_show' ), true ) ) {
+        return array();
+    }
+
+    // Reuse positive and negative lookups across the count, tabs and role lists.
+    // WordPress invalidates this generation on post updates, trash and deletion.
+    static $generation = null;
+    static $published  = array();
+    $current = get_current_blog_id() . ':' . wp_cache_get_last_changed( 'posts' );
+    if ( $current !== $generation ) {
+        $generation = $current;
+        $published  = array();
+    }
+
+    $ids = array();
+    foreach ( $credit_ids as $id ) {
+        if ( ( is_int( $id ) || is_string( $id ) ) && preg_match( '/^[0-9]+$/D', (string) $id ) && (int) $id > 0 ) {
+            $ids[ (int) $id ] = (int) $id;
+        }
+    }
+
+    $missing = array_diff_key( $ids, $published[ $post_type ] ?? array() );
+    foreach ( array_chunk( $missing, 500 ) as $batch ) {
+        $matches = get_posts(
+            array(
+                'post_type'   => $post_type,
+                'post_status' => 'publish',
+                'include'     => $batch,
+                'fields'      => 'ids',
+                'orderby'     => 'none',
+            )
+        );
+        $found = array_fill_keys( $matches, true );
+        foreach ( $batch as $id ) {
+            $published[ $post_type ][ $id ] = isset( $found[ $id ] );
+        }
+    }
+
+    $valid = array();
+    foreach ( $ids as $id ) {
+        if ( $published[ $post_type ][ $id ] ) {
+            $valid[] = $id;
+        }
+    }
+    return $valid;
+}

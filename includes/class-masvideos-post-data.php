@@ -40,6 +40,9 @@ class MasVideos_Post_Data {
         // Meta cache flushing.
         add_action( 'updated_post_meta', array( __CLASS__, 'flush_object_meta_cache' ), 10, 4 );
         add_action( 'updated_order_item_meta', array( __CLASS__, 'flush_object_meta_cache' ), 10, 4 );
+
+        // Sync person credits when a movie or TV show is permanently deleted.
+        add_action( 'before_delete_post', array( __CLASS__, 'sync_person_credits_on_delete' ) );
     }
 
     /**
@@ -309,6 +312,69 @@ class MasVideos_Post_Data {
      */
     public static function flush_object_meta_cache( $meta_id, $object_id, $meta_key, $meta_value ) {
         MasVideos_Cache_Helper::incr_cache_prefix( 'object_' . $object_id );
+    }
+
+    /**
+     * Remove a permanently deleted movie or TV show ID from associated persons' credits.
+     *
+     * @param int $post_id Post ID being permanently deleted.
+     */
+    public static function sync_person_credits_on_delete( $post_id ) {
+        $post_type = get_post_type( $post_id );
+
+        if ( ! in_array( $post_type, array( 'movie', 'tv_show' ), true ) ) {
+            return;
+        }
+
+        // Loading the full title sorts credits by position, which legacy rows may lack.
+        $people = array();
+        foreach ( array( 'cast', 'crew' ) as $role ) {
+            $rows = get_post_meta( $post_id, '_' . $role, true );
+            if ( ! is_array( $rows ) ) {
+                continue;
+            }
+            foreach ( $rows as $row ) {
+                if ( ! is_array( $row ) || ! isset( $row['id'] ) ) {
+                    continue;
+                }
+                $id = $row['id'];
+                if ( ( is_int( $id ) || is_string( $id ) ) && preg_match( '/^[0-9]+$/D', (string) $id ) && (int) $id > 0 ) {
+                    $people[ (int) $id ][ $post_type . '_' . $role ] = true;
+                }
+            }
+        }
+
+        foreach ( $people as $person_id => $roles ) {
+            if ( 'person' !== get_post_type( $person_id ) ) {
+                continue;
+            }
+            $person = masvideos_get_person( $person_id );
+            if ( ! ( $person instanceof MasVideos_Person ) ) {
+                continue;
+            }
+
+            $changed = false;
+            foreach ( array_keys( $roles ) as $key ) {
+                $credits = $person->{"get_{$key}"}( 'edit' );
+                if ( ! is_array( $credits ) ) {
+                    continue;
+                }
+
+                $remaining = array_filter(
+                    $credits,
+                    static function ( $id ) use ( $post_id ) {
+                        return ! in_array( $id, array( (int) $post_id, (string) $post_id ), true );
+                    }
+                );
+                if ( count( $remaining ) !== count( $credits ) ) {
+                    $person->{"set_{$key}"}( array_values( $remaining ) );
+                    $changed = true;
+                }
+            }
+            if ( $changed ) {
+                $person->save();
+            }
+        }
     }
 }
 
