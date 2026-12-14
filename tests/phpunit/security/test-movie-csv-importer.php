@@ -16,12 +16,16 @@ class MasVideos_Test_Movie_CSV_Importer extends MasVideos_Unit_Test_Case {
 	 * @var string[]
 	 */
 	private $temp_files = array();
+	private $original_movie_attributes;
+	private $original_taxonomies;
 
 	/**
 	 * Load importer dependencies.
 	 */
 	public function set_up() {
 		parent::set_up();
+		$this->original_movie_attributes = $GLOBALS['masvideos_attributes']['movie'] ?? array();
+		$this->original_taxonomies = get_object_taxonomies( 'movie' );
 
 		if ( ! class_exists( 'MasVideos_Movie_CSV_Importer_Controller', false ) ) {
 			include_once MASVIDEOS_ABSPATH . 'includes/admin/importers/class-masvideos-movie-csv-importer-controller.php';
@@ -44,6 +48,10 @@ class MasVideos_Test_Movie_CSV_Importer extends MasVideos_Unit_Test_Case {
 		}
 		$this->temp_files = array();
 
+		foreach ( array_diff( get_object_taxonomies( 'movie' ), $this->original_taxonomies ) as $taxonomy ) {
+			unregister_taxonomy( $taxonomy );
+		}
+		$GLOBALS['masvideos_attributes']['movie'] = $this->original_movie_attributes;
 		parent::tear_down();
 	}
 
@@ -274,5 +282,139 @@ class MasVideos_Test_Movie_CSV_Importer extends MasVideos_Unit_Test_Case {
 			$expected = in_array( $value, array( '0', '10' ), true ) ? $value : '7.2';
 			$this->assertSame( $expected, (string) masvideos_get_movie( $movie_id )->get_average_rating( 'edit' ), $value );
 		}
+	}
+
+	/** Use the admin mapper and real CSV reader rather than injecting parsed attributes. */
+	private function import_attribute_row( $row ) {
+		$headers = array_keys( $row );
+		$mapper  = new ReflectionMethod( 'MasVideos_Movie_CSV_Importer_Controller', 'auto_map_columns' );
+		$mapper->setAccessible( true );
+		$mapped = $mapper->invoke( new MasVideos_Movie_CSV_Importer_Controller(), $headers );
+		$reader = new MasVideos_Movie_CSV_Importer(
+			$this->create_csv( array( $headers, array_values( $row ) ) ),
+			array(
+				'mapping'         => array_combine( $headers, $mapped ),
+				'parse'           => true,
+				'update_existing' => isset( $row['ID'] ),
+			)
+		);
+		return $reader->import();
+	}
+
+	private function reload_attributes( $id ) {
+		clean_post_cache( $id );
+		return ( new MasVideos_Movie( $id ) )->get_attributes( 'edit' );
+	}
+
+	public function test_sample_movie_attribute_columns_and_values() {
+		$file   = fopen( MASVIDEOS_ABSPATH . 'sample-data/sample_movie.csv', 'r' );
+		$header = fgetcsv( $file, 0, ',', '"', '' );
+		$values = fgetcsv( $file, 0, ',', '"', '' );
+		fclose( $file );
+		$this->assertCount( 240, $header );
+		$this->assertCount( 240, $values );
+		$sample = array_combine( $header, $values );
+		foreach ( array( 'Gallery Images', 'Movie Embed Content', 'Movie Censor Rating' ) as $column ) {
+			$this->assertArrayHasKey( $column, $sample );
+		}
+		$this->assertSame( '7.2', $sample['vote_average'] );
+		$this->assertSame( 'Language', $sample['Attribute 1 name'] );
+		$this->assertSame( 'English', $sample['Attribute 1 value(s)'] );
+		$this->assertSame( '1', $sample['Attribute 1 visible'] );
+		$this->assertSame( '1', $sample['Attribute 1 global'] );
+	}
+
+	public function test_attributes_survive_reload_and_partial_updates() {
+		$row = array(
+			'Title'                => 'Movie with attributes',
+			'Attribute 1 name'     => 'Language',
+			'Attribute 1 value(s)' => 'English, Tamil',
+			'Attribute 1 visible'  => '1',
+			'Attribute 1 global'   => '1',
+			'Attribute 2 name'     => 'Format',
+			'Attribute 2 value(s)' => 'HD, 4K',
+			'Attribute 2 visible'  => '0',
+			'Attribute 2 global'   => '0',
+		);
+		$result = $this->import_attribute_row( $row );
+		$this->assertEmpty( $result['failed'], wp_json_encode( $result ) );
+		$this->assertCount( 1, $result['imported'] );
+		$id    = $result['imported'][0];
+		$attrs = $this->reload_attributes( $id );
+		$this->assertSame( array( 'movie_language', 'format' ), array_keys( $attrs ) );
+		$lang = $attrs['movie_language'];
+		$this->assertTrue( $lang->is_taxonomy() );
+		$this->assertTrue( $lang->get_visible() );
+		$this->assertSame( 0, $lang->get_position() );
+		$this->assertSame( 'Language', $lang->get_taxonomy_object()->attribute_label );
+		$this->assertSame( array( 'English', 'Tamil' ), wp_get_object_terms( $id, 'movie_language', array( 'fields' => 'names' ) ) );
+		$this->assertFalse( $attrs['format']->is_taxonomy() );
+		$this->assertFalse( $attrs['format']->get_visible() );
+		$this->assertSame( 1, $attrs['format']->get_position() );
+		$this->assertSame( array( 'HD', '4K' ), $attrs['format']->get_options() );
+
+		$update = array(
+			'ID'                   => (string) $id,
+			'Title'                => 'Updated movie',
+			'Attribute 1 name'     => 'Language',
+			'Attribute 1 value(s)' => 'German',
+			'Attribute 1 global'   => '1',
+		);
+		$result = $this->import_attribute_row( $update );
+		$this->assertSame( array( $id ), $result['updated'], wp_json_encode( $result ) );
+		$attrs = $this->reload_attributes( $id );
+		$this->assertSame( $lang->get_id(), $attrs['movie_language']->get_id() );
+		$this->assertSame( array( 'German' ), wp_get_object_terms( $id, 'movie_language', array( 'fields' => 'names' ) ) );
+		$this->assertSame( array( 'HD', '4K' ), $attrs['format']->get_options() );
+
+		$update['Attribute 1 value(s)'] = '';
+		$result = $this->import_attribute_row( $update );
+		$this->assertSame( array( $id ), $result['updated'] );
+		$this->assertSame( array( 'German' ), wp_get_object_terms( $id, 'movie_language', array( 'fields' => 'names' ) ) );
+
+		$reject = static function ( $term, $taxonomy ) {
+			return 'movie_language' === $taxonomy ? new WP_Error( 'rejected', 'Rejected term' ) : $term;
+		};
+		add_filter( 'pre_insert_term', $reject, 10, 2 );
+		try {
+			$update['Attribute 1 value(s)'] = 'English, French';
+			$result = $this->import_attribute_row( $update );
+			$this->assertCount( 1, $result['failed'] );
+			$this->assertEmpty( $result['updated'] );
+			$this->assertSame( array( 'German' ), wp_get_object_terms( $id, 'movie_language', array( 'fields' => 'names' ) ) );
+		} finally {
+			remove_filter( 'pre_insert_term', $reject );
+		}
+	}
+
+	public function test_existing_global_definition_is_registered_on_import() {
+		$id = masvideos_create_attribute( array( 'name' => 'Audio language', 'slug' => 'audio', 'post_type' => 'movie' ) );
+		$this->assertGreaterThan( 0, $id );
+		$this->assertFalse( taxonomy_exists( 'movie_audio' ) );
+		$result = $this->import_attribute_row(
+			array(
+				'Title'                => 'Existing attribute',
+				'Attribute 1 name'     => 'Audio language',
+				'Attribute 1 value(s)' => 'English',
+				'Attribute 1 global'   => '1',
+			)
+		);
+		$this->assertEmpty( $result['failed'], wp_json_encode( $result ) );
+		$attrs = $this->reload_attributes( $result['imported'][0] );
+		$this->assertSame( $id, $attrs['movie_audio']->get_id() );
+		$this->assertSame( array( 'English' ), wp_list_pluck( $attrs['movie_audio']->get_terms(), 'name' ) );
+	}
+
+	public function test_invalid_taxonomy_fails_the_row() {
+		$result = $this->import_attribute_row(
+			array(
+				'Title'                => 'Invalid attribute',
+				'Attribute 1 name'     => 'category',
+				'Attribute 1 value(s)' => 'Drama',
+				'Attribute 1 global'   => '1',
+			)
+		);
+		$this->assertCount( 1, $result['failed'] );
+		$this->assertEmpty( $result['imported'] );
 	}
 }

@@ -332,7 +332,22 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 			$this->set_meta_data( $object, $data );
 
 			$object = apply_filters( 'masvideos_movie_import_pre_insert_movie_object', $object, $data );
-			$object->save();
+			// Only turn attribute write failures into row errors for this import.
+			$attribute_error = null;
+			$on_error = static function ( $error, $movie ) use ( &$attribute_error, $object ) {
+				if ( $movie === $object ) {
+					$attribute_error = $error;
+				}
+			};
+			add_action( 'masvideos_movie_attribute_error', $on_error, 10, 2 );
+			try {
+				$object->save();
+			} finally {
+				remove_action( 'masvideos_movie_attribute_error', $on_error );
+			}
+			if ( $attribute_error ) {
+				return $attribute_error;
+			}
 
 			$this->attach_images_to_movie( $object );
 			$this->set_movie_credits( $object, $data );
@@ -504,53 +519,52 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 	 * @throws Exception             If data cannot be set.
 	 */
 	protected function set_movie_data( &$movie, $data ) {
-		if ( isset( $data['raw_attributes'] ) ) {
-			$attributes          = array();
-			// $existing_attributes = $movie->get_attributes();
+		if ( ! empty( $data['raw_attributes'] ) ) {
+			// set_attributes() replaces the collection. Merge by the same keys the model uses.
+			$attributes = $movie->get_attributes( 'edit' );
+			$next       = 0;
+			foreach ( $attributes as $existing ) {
+				if ( $existing ) {
+					$next = max( $next, $existing->get_position() + 1 );
+				}
+			}
 
-			foreach ( $data['raw_attributes'] as $position => $attribute ) {
-				$attribute_id = 0;
+			foreach ( $data['raw_attributes'] as $attribute ) {
+				$options = array_filter( $attribute['value'] ?? array(), 'strlen' );
+				if ( ! $options ) {
+					continue; // A blank CSV cell is not a request to delete a stored attribute.
+				}
 
-				// Get ID if is a global attribute.
+				$name = $attribute['name'];
+				$id   = 0;
 				if ( ! empty( $attribute['taxonomy'] ) ) {
-					$attribute_id = $this->get_attribute_taxonomy_id( $attribute['name'] );
-				}
-
-				// Set attribute visibility.
-				if ( isset( $attribute['visible'] ) ) {
-					$is_visible = $attribute['visible'];
-				} else {
-					$is_visible = 1;
-				}
-
-				// Get name.
-				$attribute_name = $attribute_id ? masvideos_attribute_taxonomy_name_by_id( $attribute_id ) : $attribute['name'];
-
-				if ( $attribute_id ) {
-					if ( isset( $attribute['value'] ) ) {
-						$options = array_map( 'masvideos_sanitize_term_text_based', $attribute['value'] );
-						$options = array_filter( $options, 'strlen' );
-					} else {
-						$options = array();
+					$id      = $this->get_attribute_taxonomy_id( $name );
+					$name    = masvideos_attribute_taxonomy_name_by_id( $id );
+					$options = array_filter( array_map( 'masvideos_sanitize_term_text_based', $options ), 'strlen' );
+					if ( ! $options ) {
+						continue;
 					}
-
-					if ( ! empty( $options ) ) {
-						$attribute_object = new MasVideos_Movie_Attribute();
-						$attribute_object->set_id( $attribute_id );
-						$attribute_object->set_name( $attribute_name );
-						$attribute_object->set_options( $options );
-						$attribute_object->set_position( $position );
-						$attribute_object->set_visible( $is_visible );
-						$attributes[] = $attribute_object;
-					}
-				} elseif ( isset( $attribute['value'] ) ) {
-					$attribute_object = new MasVideos_Movie_Attribute();
-					$attribute_object->set_name( $attribute['name'] );
-					$attribute_object->set_options( $attribute['value'] );
-					$attribute_object->set_position( $position );
-					$attribute_object->set_visible( $is_visible );
-					$attributes[] = $attribute_object;
 				}
+
+				$key      = sanitize_title( $name );
+				$previous = $attributes[ $key ] ?? null;
+				$item     = new MasVideos_Movie_Attribute();
+				$item->set_id( $id );
+				$item->set_name( $name );
+				$item->set_position( $previous ? $previous->get_position() : $next++ );
+				$item->set_visible( $attribute['visible'] ?? ( $previous ? $previous->get_visible() : true ) );
+				$item->set_options( array_values( array_unique( $options ) ) );
+
+				// Resolve every term before saving, so a failed insert cannot replace existing terms.
+				if ( $id ) {
+					$terms = $item->get_terms();
+					if ( ! is_array( $terms ) || count( $terms ) !== count( $item->get_options() ) ) {
+						/* translators: %s: movie attribute name */
+						throw new Exception( sprintf( __( 'Could not resolve all terms for "%s".', 'masvideos' ), $name ), 400 );
+					}
+					$item->set_options( wp_list_pluck( $terms, 'term_id' ) );
+				}
+				$attributes[ $key ] = $item;
 			}
 
 			$movie->set_attributes( $attributes );
@@ -685,58 +699,63 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 	 * @throws Exception If taxonomy cannot be loaded.
 	 */
 	public function get_attribute_taxonomy_id( $raw_name ) {
-		global $wpdb, $masvideos_movie_attributes;
+		global $masvideos_attributes;
 
-		// These are exported as labels, so convert the label to a name if possible first.
-		$attribute_labels = wp_list_pluck( masvideos_get_attribute_taxonomies( 'movie' ), 'attribute_label', 'attribute_name' );
-		$attribute_name   = array_search( $raw_name, $attribute_labels, true );
-
-		if ( ! $attribute_name ) {
-			$attribute_name = masvideos_sanitize_taxonomy_name( $raw_name );
+		$labels = wp_list_pluck( masvideos_get_attribute_taxonomies( 'movie' ), 'attribute_label', 'attribute_name' );
+		$slug   = array_search( $raw_name, $labels, true );
+		if ( false === $slug ) {
+			$slug = masvideos_sanitize_taxonomy_name( $raw_name );
 		}
 
-		$attribute_id = masvideos_attribute_taxonomy_id_by_name( 'movie', $attribute_name );;
-
-		// Get the ID from the name.
-		if ( $attribute_id ) {
-			return $attribute_id;
+		$attribute_id = masvideos_attribute_taxonomy_id_by_name( 'movie', $slug );
+		if ( ! $attribute_id ) {
+			$attribute_id = masvideos_create_attribute(
+				array(
+					'name'      => $raw_name,
+					'slug'      => $slug,
+					'post_type' => 'movie',
+				)
+			);
+			if ( is_wp_error( $attribute_id ) ) {
+				throw new Exception( esc_html( $attribute_id->get_error_message() ), 400 );
+			}
 		}
 
-		// If the attribute does not exist, create it.
-		$attribute_id = masvideos_create_attribute( array(
-			'name'         => $raw_name,
-			'slug'         => $attribute_name,
-			'type'         => 'select',
-			'order_by'     => 'menu_order',
-			'has_archives' => false,
-			'post_type'    => 'movie',
-		) );
-
-		if ( is_wp_error( $attribute_id ) ) {
-			throw new Exception( esc_html( $attribute_id->get_error_message() ), 400 );
+		// Use the persisted slug (creation may strip a movie_ prefix).
+		$taxonomy = masvideos_attribute_taxonomy_name_by_id( $attribute_id );
+		if ( ! $attribute_id || ! $taxonomy || strlen( $taxonomy ) > 32 ) {
+			throw new Exception( __( 'Invalid movie attribute taxonomy.', 'masvideos' ), 400 );
 		}
 
-		// Register as taxonomy while importing.
-		$taxonomy_name = masvideos_attribute_taxonomy_name( 'movie', $attribute_name );
-		register_taxonomy(
-			$taxonomy_name,
-			apply_filters( 'masvideos_taxonomy_objects_' . $taxonomy_name, array( 'movie' ) ),
-			apply_filters( 'masvideos_taxonomy_args_' . $taxonomy_name, array(
-				'labels'       => array(
-					'name' => $raw_name,
-				),
-				'hierarchical' => true,
-				'show_ui'      => false,
-				'query_var'    => true,
-				'rewrite'      => false,
-			) )
-		);
+		// A previous batch may have created the definition after WordPress registered taxonomies.
+		if ( ! taxonomy_exists( $taxonomy ) ) {
+			$registered = register_taxonomy(
+				$taxonomy,
+				apply_filters( 'masvideos_taxonomy_objects_' . $taxonomy, array( 'movie' ) ),
+				apply_filters(
+					'masvideos_taxonomy_args_' . $taxonomy,
+					array(
+						'labels'       => array( 'name' => $raw_name ),
+						'hierarchical' => false,
+						'show_ui'      => false,
+						'query_var'    => true,
+						'rewrite'      => false,
+					)
+				)
+			);
+			if ( is_wp_error( $registered ) ) {
+				throw new Exception( esc_html( $registered->get_error_message() ), 400 );
+			}
+		}
+		if ( ! is_object_in_taxonomy( 'movie', $taxonomy ) ) {
+			throw new Exception( __( 'The attribute taxonomy is not registered for movies.', 'masvideos' ), 400 );
+		}
 
-		// Set movie attributes global.
-		$masvideos_movie_attributes = array();
-
-		foreach ( masvideos_get_attribute_taxonomies( 'movie' ) as $taxonomy ) {
-			$masvideos_movie_attributes[ masvideos_attribute_taxonomy_name( $taxonomy->post_type, $taxonomy->attribute_name ) ] = $taxonomy;
+		foreach ( masvideos_get_attribute_taxonomies( 'movie' ) as $definition ) {
+			if ( (int) $definition->attribute_id === (int) $attribute_id ) {
+				$masvideos_attributes['movie'][ $taxonomy ] = $definition;
+				break;
+			}
 		}
 
 		return $attribute_id;
