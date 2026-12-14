@@ -115,40 +115,45 @@ class MasVideos_Meta_Box_Episode_Data {
     public static function prepare_sources( $data = false ) {
         $sources = array();
 
-        if ( ! $data ) {
+        if ( false === $data ) {
             $data = $_POST;
         }
 
-        if ( isset( $data['source_names'], $data['source_embed_content'] ) ) {
-            $source_names         = $data['source_names'];
-            $source_choice        = isset( $data['source_choice'] ) ? $data['source_choice'] : array();
-            $source_embed_content = $data['source_embed_content'];
-            $source_link          = isset( $data['source_link'] ) ? $data['source_link'] : array();
-            $source_quality       = isset( $data['source_quality'] ) ? $data['source_quality'] : array();
-            $source_language      = isset( $data['source_language'] ) ? $data['source_language'] : array();
-            $source_player        = isset( $data['source_player'] ) ? $data['source_player'] : array();
-            $source_date_added    = isset( $data['source_date_added'] ) ? $data['source_date_added'] : array();
-            $source_position      = isset( $data['source_position'] ) ? $data['source_position'] : array();
-            $source_names_max_key = max( array_keys( $source_names ) );
+        if ( ! isset( $data['source_names'], $data['source_embed_content'] ) ) {
+            return $sources;
+        }
 
-            for ( $i = 0; $i <= $source_names_max_key; $i++ ) {
-                if ( empty( $source_names[ $i ] ) ) {
-                    continue;
-                }
+        $source_names = $data['source_names'];
+        if ( ! is_array( $source_names ) || ! is_array( $data['source_embed_content'] ) ) {
+            return $sources;
+        }
 
-                $source = array(
-                    'name'          => isset( $source_names[ $i ] ) ? masvideos_clean( $source_names[ $i ] ) : '',
-                    'choice'        => isset( $source_choice[ $i ] ) ? masvideos_clean( $source_choice[ $i ] ) : '',
-                    'embed_content' => isset( $source_embed_content[ $i ] ) ? masvideos_sanitize_textarea_iframe( stripslashes( $source_embed_content[ $i ] ) ) : '',
-                    'link'          => isset( $source_link[ $i ] ) ? masvideos_clean( $source_link[ $i ] ) : '',
-                    'quality'       => isset( $source_quality[ $i ] ) ? masvideos_clean( $source_quality[ $i ] ) : '',
-                    'language'      => isset( $source_language[ $i ] ) ? masvideos_clean( $source_language[ $i ] ) : '',
-                    'player'        => isset( $source_player[ $i ] ) ? masvideos_clean( $source_player[ $i ] ) : '',
-                    'date_added'    => isset( $source_date_added[ $i ] ) ? masvideos_clean( $source_date_added[ $i ] ) : '',
-                    'position'      => isset( $source_position[ $i ] ) ? absint( $source_position[ $i ] ) : 0
-                );
-                $sources[] = $source;
+        $source_choice        = isset( $data['source_choice'] ) ? $data['source_choice'] : array();
+        $source_embed_content = $data['source_embed_content'];
+        $source_link          = isset( $data['source_link'] ) ? $data['source_link'] : array();
+        $source_quality       = isset( $data['source_quality'] ) ? $data['source_quality'] : array();
+        $source_language      = isset( $data['source_language'] ) ? $data['source_language'] : array();
+        $source_player        = isset( $data['source_player'] ) ? $data['source_player'] : array();
+        $source_date_added    = isset( $data['source_date_added'] ) ? $data['source_date_added'] : array();
+        $source_position      = isset( $data['source_position'] ) ? $data['source_position'] : array();
+
+        foreach ( $source_names as $i => $name ) {
+            if ( ! is_string( $name ) || '' === trim( $name ) ) {
+                continue;
             }
+
+            $source = array(
+                'name'          => masvideos_clean( $name ),
+                'choice'        => isset( $source_choice[ $i ] ) ? masvideos_clean( $source_choice[ $i ] ) : '',
+                'embed_content' => isset( $source_embed_content[ $i ] ) ? masvideos_sanitize_textarea_iframe( stripslashes( $source_embed_content[ $i ] ) ) : '',
+                'link'          => isset( $source_link[ $i ] ) ? masvideos_clean( $source_link[ $i ] ) : '',
+                'quality'       => isset( $source_quality[ $i ] ) ? masvideos_clean( $source_quality[ $i ] ) : '',
+                'language'      => isset( $source_language[ $i ] ) ? masvideos_clean( $source_language[ $i ] ) : '',
+                'player'        => isset( $source_player[ $i ] ) ? masvideos_clean( $source_player[ $i ] ) : '',
+                'date_added'    => isset( $source_date_added[ $i ] ) ? masvideos_clean( $source_date_added[ $i ] ) : '',
+                'position'      => isset( $source_position[ $i ] ) ? absint( $source_position[ $i ] ) : 0
+            );
+            $sources[] = $source;
         }
         return $sources;
     }
@@ -215,6 +220,37 @@ class MasVideos_Meta_Box_Episode_Data {
     }
 
     /**
+     * Return null to leave sources unchanged if the panel was omitted or truncated.
+     * The editor clears the name of a removed row, including the last one.
+     */
+    private static function get_submitted_sources( $data ) {
+        if ( '1' !== ( $data['masvideos_episode_sources_present'] ?? '' ) ) {
+            return null;
+        }
+
+        $names = $data['source_names'] ?? array();
+        if ( ! is_array( $names ) ) {
+            return null;
+        }
+        foreach ( array( 'source_choice', 'source_embed_content' ) as $field ) {
+            $values = $data[ $field ] ?? array();
+            if ( ! is_array( $values ) || array_keys( $names ) !== array_keys( $values ) ) {
+                return null;
+            }
+        }
+        foreach ( $names as $i => $name ) {
+            if ( ! is_string( $name ) || ! is_string( $data['source_embed_content'][ $i ] ) ) {
+                return null;
+            }
+            if ( 'episode_url' === $data['source_choice'][ $i ] && ! isset( $data['source_link'][ $i ] ) ) {
+                return null;
+            }
+        }
+
+        return self::prepare_sources( $data );
+    }
+
+    /**
      * Save meta box data.
      *
      * @param int  $post_id
@@ -225,7 +261,7 @@ class MasVideos_Meta_Box_Episode_Data {
         $classname    = MasVideos_Episode_Factory::get_episode_classname( $post_id );
         $episode      = new $classname( $post_id );
         $attributes   = self::prepare_attributes();
-        $sources      = self::prepare_sources();
+        $sources      = self::get_submitted_sources( $_POST );
 
         $errors = $episode->set_props(
             array(

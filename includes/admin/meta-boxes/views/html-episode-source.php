@@ -26,17 +26,31 @@ if ( ! defined( 'ABSPATH' ) ) {
                 <tr>
                     <td>
                         <div class="options_group">
-                            <input type="hidden" name="source_choice[<?php echo esc_attr( $i ); ?>]" class="source_choice" value="episode_embed" />
-                            <?php
-                                masvideos_wp_embed_video(
+                            <?php if ( 'episode_url' === ( $source['choice'] ?? '' ) ) : ?>
+                                <input type="hidden" name="source_choice[<?php echo esc_attr( $i ); ?>]" class="source_choice" value="episode_url" />
+                                <input type="hidden" name="source_embed_content[<?php echo esc_attr( $i ); ?>]" value="<?php echo esc_attr( $source['embed_content'] ?? '' ); ?>" />
+                                <?php
+                                masvideos_wp_text_input(
                                     array(
-                                        'id'            => 'source_embed_content[' . $i . ']',
-                                        'value'         => $source['embed_content'],
-                                        'label'         => __( 'Embed Content', 'masvideos' ),
-                                        'description'   => __( 'Enter the embed content to the episode.', 'masvideos' ),
+                                        'id'    => 'source_link[' . $i . ']',
+                                        'value' => $source['link'] ?? '',
+                                        'label' => __( 'Source URL', 'masvideos' ),
                                     )
                                 );
-                            ?>
+                                ?>
+                            <?php else : ?>
+                                <input type="hidden" name="source_choice[<?php echo esc_attr( $i ); ?>]" class="source_choice" value="episode_embed" />
+                                <?php
+                                    masvideos_wp_embed_video(
+                                        array(
+                                            'id'            => 'source_embed_content[' . $i . ']',
+                                            'value'         => $source['embed_content'],
+                                            'label'         => __( 'Embed Content', 'masvideos' ),
+                                            'description'   => __( 'Enter the embed content to the episode.', 'masvideos' ),
+                                        )
+                                    );
+                                ?>
+                            <?php endif; ?>
                         </div>
                     </td>
                 </tr>
