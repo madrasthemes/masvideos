@@ -346,21 +346,28 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 
 			$object = apply_filters( 'masvideos_movie_import_pre_insert_movie_object', $object, $data );
 
-			// Only turn attribute write failures into row errors for this import.
-			$attribute_error = null;
-			$on_error        = static function ( $error, $movie ) use ( &$attribute_error, $object ) {
-				if ( $movie === $object ) {
-					$attribute_error = $error;
+			// Validate the final object, so an invalid row writes nothing.
+			if ( ! $updating || array_key_exists( 'attributes', $object->get_changes() ) ) {
+				$valid = masvideos_validate_movie_attributes( $object->get_attributes() );
+				if ( is_wp_error( $valid ) ) {
+					$valid->add_data( array( 'status' => 400 ) );
+					return $valid;
 				}
-			};
-			add_action( 'masvideos_movie_attribute_error', $on_error, 10, 2 );
-			try {
-				$object->save();
-			} finally {
-				remove_action( 'masvideos_movie_attribute_error', $on_error );
 			}
+
+			$attribute_error = masvideos_save_movie_and_get_attribute_error( $object );
 			if ( $attribute_error ) {
-				return $attribute_error;
+				// The data store kept the previous attributes; say what was written.
+				if ( ! $updating ) {
+					// The movie was created by this row only; do not leave it half imported.
+					wp_delete_post( $object->get_id(), true );
+					/* translators: %s: error message */
+					$message = sprintf( __( 'The movie was not imported: %s', 'masvideos' ), $attribute_error->get_error_message() );
+				} else {
+					/* translators: 1: movie ID, 2: error message */
+					$message = sprintf( __( 'Movie #%1$d was updated, but its attributes were not changed: %2$s', 'masvideos' ), $object->get_id(), $attribute_error->get_error_message() );
+				}
+				return new WP_Error( $attribute_error->get_error_code(), $message, array( 'status' => 500 ) );
 			}
 
 			$this->attach_images_to_movie( $object );

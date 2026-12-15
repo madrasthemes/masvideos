@@ -463,4 +463,175 @@ class MasVideos_Test_Movie_CSV_Importer extends MasVideos_Unit_Test_Case {
 		$this->assertCount( 1, $result['failed'] );
 		$this->assertEmpty( $result['imported'] );
 	}
+
+	/* ---------------------------------------------------------------------
+	 * 1.3.7 audit F3: failed rows must not leave or change movies.
+	 * ------------------------------------------------------------------- */
+
+	private function movie_ids_titled( $title ) {
+		return get_posts(
+			array(
+				'post_type'   => 'movie',
+				'title'       => $title,
+				'post_status' => 'any',
+				'fields'      => 'ids',
+				'numberposts' => -1,
+			)
+		);
+	}
+
+	/** Unregister movie_language after the importer resolved its terms (audit reproducer A1). */
+	public function unregister_language( $movie ) {
+		unregister_taxonomy( 'movie_language' );
+		return $movie;
+	}
+
+	public function test_failed_new_row_creates_no_movie_and_retry_creates_no_duplicate() {
+		$row = array(
+			'Name'                => 'Orphan probe',
+			'Attribute 1 name'     => 'Language',
+			'Attribute 1 value(s)' => 'English',
+			'Attribute 1 global'   => '1',
+		);
+
+		add_filter( 'masvideos_movie_import_pre_insert_movie_object', array( $this, 'unregister_language' ) );
+		try {
+			foreach ( array( 1, 2 ) as $attempt ) {
+				$result = $this->import_attribute_row( $row );
+				$this->assertCount( 1, $result['failed'], "attempt $attempt" );
+				$this->assertEmpty( $result['imported'], "attempt $attempt" );
+				$this->assertSame( 'masvideos_invalid_movie_attribute', $result['failed'][0]->get_error_code() );
+				$this->assertStringContainsString( 'movie_language', $result['failed'][0]->get_error_message() );
+				$this->assertSame( array(), $this->movie_ids_titled( 'Orphan probe' ), "attempt $attempt" );
+			}
+		} finally {
+			remove_filter( 'masvideos_movie_import_pre_insert_movie_object', array( $this, 'unregister_language' ) );
+		}
+
+		// Once the cause is gone the row imports exactly once.
+		$result = $this->import_attribute_row( $row );
+		$this->assertEmpty( $result['failed'], wp_json_encode( $result ) );
+		$this->assertSame( $result['imported'], $this->movie_ids_titled( 'Orphan probe' ) );
+		$this->assertSame( array( 'English' ), wp_get_object_terms( $result['imported'][0], 'movie_language', array( 'fields' => 'names' ) ) );
+	}
+
+	public function test_failed_update_row_preserves_existing_movie_values() {
+		$result = $this->import_attribute_row(
+			array(
+				'Name'                => 'Original title',
+				'Description'          => 'Original description',
+				'Attribute 1 name'     => 'Language',
+				'Attribute 1 value(s)' => 'English',
+				'Attribute 1 global'   => '1',
+				'Attribute 2 name'     => 'Format',
+				'Attribute 2 value(s)' => 'HD',
+				'Attribute 2 global'   => '0',
+			)
+		);
+		$this->assertCount( 1, $result['imported'], wp_json_encode( $result ) );
+		$id     = $result['imported'][0];
+		$before = array( get_post( $id )->post_title, get_post( $id )->post_content, get_post_meta( $id, '_movie_attributes', true ) );
+
+		add_filter( 'masvideos_movie_import_pre_insert_movie_object', array( $this, 'unregister_language' ) );
+		try {
+			$result = $this->import_attribute_row(
+				array(
+					'ID'                   => (string) $id,
+					'Name'                => 'Changed title',
+					'Description'          => 'Changed description',
+					'Attribute 1 name'     => 'Language',
+					'Attribute 1 value(s)' => 'German',
+					'Attribute 1 global'   => '1',
+					'Attribute 2 name'     => 'Format',
+					'Attribute 2 value(s)' => '4K',
+					'Attribute 2 global'   => '0',
+				)
+			);
+		} finally {
+			remove_filter( 'masvideos_movie_import_pre_insert_movie_object', array( $this, 'unregister_language' ) );
+		}
+
+		$this->assertCount( 1, $result['failed'] );
+		$this->assertEmpty( $result['updated'] );
+		clean_post_cache( $id );
+		$this->assertSame( $before, array( get_post( $id )->post_title, get_post( $id )->post_content, get_post_meta( $id, '_movie_attributes', true ) ) );
+	}
+
+	/** Write-time failures (after validation passed) are reported honestly. */
+	public function test_write_time_attribute_failure_on_new_and_existing_rows() {
+		$row = array(
+			'Name'                => 'Write failure',
+			'Attribute 1 name'     => 'Language',
+			'Attribute 1 value(s)' => 'English',
+			'Attribute 1 global'   => '1',
+			'Attribute 2 name'     => 'Country',
+			'Attribute 2 value(s)' => 'India',
+			'Attribute 2 global'   => '1',
+		);
+		$break = static function ( $object_id, $terms, $tt_ids, $taxonomy ) {
+			if ( 'movie_language' === $taxonomy ) {
+				unregister_taxonomy( 'movie_country' );
+			}
+		};
+
+		// New row: the half-imported movie is removed and the row fails.
+		add_action( 'set_object_terms', $break, 10, 4 );
+		try {
+			$result = $this->import_attribute_row( $row );
+		} finally {
+			remove_action( 'set_object_terms', $break, 10 );
+		}
+		$this->assertCount( 1, $result['failed'], wp_json_encode( $result ) );
+		$this->assertEmpty( $result['imported'] );
+		$this->assertStringContainsString( 'The movie was not imported', $result['failed'][0]->get_error_message() );
+		$this->assertSame( array(), $this->movie_ids_titled( 'Write failure' ) );
+
+		// Existing row: reported as failed, saying what was written; attributes unchanged.
+		$result = $this->import_attribute_row( $row );
+		$this->assertCount( 1, $result['imported'], wp_json_encode( $result ) );
+		$id     = $result['imported'][0];
+		$before = get_post_meta( $id, '_movie_attributes', true );
+
+		$row['ID']                   = (string) $id;
+		$row['Attribute 1 value(s)'] = 'Tamil';
+		$row['Attribute 2 value(s)'] = 'France';
+		add_action( 'set_object_terms', $break, 10, 4 );
+		try {
+			$result = $this->import_attribute_row( $row );
+		} finally {
+			remove_action( 'set_object_terms', $break, 10 );
+		}
+		$this->assertCount( 1, $result['failed'], wp_json_encode( $result ) );
+		$this->assertEmpty( $result['updated'] );
+		$this->assertStringContainsString( "Movie #$id was updated, but its attributes were not changed", $result['failed'][0]->get_error_message() );
+		$this->assertSame( array( 'English' ), wp_get_object_terms( $id, 'movie_language', array( 'fields' => 'names' ) ) );
+		$this->assertSame( $before, get_post_meta( $id, '_movie_attributes', true ) );
+	}
+
+	/** 1.3.7 audit F1: escaped exception messages are not escaped twice in the import report. */
+	public function test_unresolved_term_message_is_escaped_once() {
+		$reject = static function ( $term, $taxonomy ) {
+			return 'movie_language' === $taxonomy ? new WP_Error( 'rejected', 'Rejected term' ) : $term;
+		};
+		add_filter( 'pre_insert_term', $reject, 10, 2 );
+		try {
+			$result = $this->import_attribute_row(
+				array(
+					'Name'                => 'Unresolved term',
+					'Attribute 1 name'     => 'Language',
+					'Attribute 1 value(s)' => 'Klingon',
+					'Attribute 1 global'   => '1',
+				)
+			);
+		} finally {
+			remove_filter( 'pre_insert_term', $reject );
+		}
+
+		$this->assertCount( 1, $result['failed'] );
+		$message = $result['failed'][0]->get_error_message();
+		$this->assertSame( 'Could not resolve all terms for &quot;movie_language&quot;.', $message );
+		// html-csv-import-done.php prints esc_html( $message ), which must not re-encode it.
+		$this->assertSame( $message, esc_html( $message ) );
+		$this->assertSame( array(), $this->movie_ids_titled( 'Unresolved term' ) );
+	}
 }
