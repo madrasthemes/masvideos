@@ -594,6 +594,11 @@ class MasVideos_Movie_Data_Store_CPT extends MasVideos_Data_Store_WP implements 
     /**
      * Update attributes which are a mix of terms and meta data.
      *
+     * The whole collection is validated before anything is written. If it is
+     * invalid, or WordPress rejects a term assignment, the movie's previous term
+     * relationships and attribute meta are kept and
+     * `masvideos_movie_attribute_error` is fired with a WP_Error.
+     *
      * @param MasVideos_Movie $movie Movie object.
      * @param bool       $force Force update. Used during create.
      * @since 1.0.0
@@ -601,52 +606,66 @@ class MasVideos_Movie_Data_Store_CPT extends MasVideos_Data_Store_WP implements 
     protected function update_attributes( &$movie, $force = false ) {
         $changes = $movie->get_changes();
 
-        if ( $force || array_key_exists( 'attributes', $changes ) ) {
-            $attributes  = $movie->get_attributes();
-            $meta_values = array();
+        if ( ! $force && ! array_key_exists( 'attributes', $changes ) ) {
+            return;
+        }
 
-            if ( $attributes ) {
-                foreach ( $attributes as $attribute_key => $attribute ) {
-                    $value = '';
+        $attributes = $movie->get_attributes();
+        $valid      = masvideos_validate_movie_attributes( $attributes );
+        if ( is_wp_error( $valid ) ) {
+            do_action( 'masvideos_movie_attribute_error', $valid, $movie );
+            return;
+        }
 
-                    delete_transient( 'masvideos_layered_nav_counts_' . $attribute_key );
+        $term_ids    = array();
+        $meta_values = array();
 
-                    if ( is_null( $attribute ) ) {
-                        if ( taxonomy_exists( $attribute_key ) ) {
-                            // Handle attributes that have been unset.
-                            wp_set_object_terms( $movie->get_id(), array(), $attribute_key );
-                        }
-                        continue;
-
-                    } elseif ( $attribute->is_taxonomy() ) {
-                        $taxonomy = $attribute->get_name();
-                        $terms    = $attribute->get_terms();
-                        // An empty option list can clear terms. Failed lookups must never do so.
-                        if ( ! is_array( $terms ) || ! is_object_in_taxonomy( 'movie', $taxonomy ) || count( $terms ) !== count( $attribute->get_options() ) ) {
-                            $error = new WP_Error( 'masvideos_invalid_movie_attribute', __( 'Could not resolve the movie attribute terms.', 'masvideos' ) );
-                            do_action( 'masvideos_movie_attribute_error', $error, $movie );
-                            return;
-                        }
-                        $result = wp_set_object_terms( $movie->get_id(), wp_list_pluck( $terms, 'term_id' ), $taxonomy );
-                        if ( is_wp_error( $result ) ) {
-                            do_action( 'masvideos_movie_attribute_error', $result, $movie );
-                            return;
-                        }
-                    } else {
-                        $value = masvideos_implode_text_attributes( $attribute->get_options() );
-                    }
-
-                    // Store in format MasVideos uses in meta.
-                    $meta_values[ $attribute_key ] = array(
-                        'name'         => $attribute->get_name(),
-                        'value'        => $value,
-                        'position'     => $attribute->get_position(),
-                        'is_visible'   => $attribute->get_visible() ? 1 : 0,
-                        'is_taxonomy'  => $attribute->is_taxonomy() ? 1 : 0,
-                    );
+        foreach ( (array) $attributes as $attribute_key => $attribute ) {
+            if ( is_null( $attribute ) ) {
+                if ( taxonomy_exists( $attribute_key ) ) {
+                    // Handle attributes that have been unset.
+                    $term_ids[ $attribute_key ] = array();
                 }
+                continue;
             }
-            update_post_meta( $movie->get_id(), '_movie_attributes', $meta_values );
+
+            $value = '';
+            if ( $attribute->is_taxonomy() ) {
+                $term_ids[ $attribute->get_name() ] = wp_list_pluck( $attribute->get_terms(), 'term_id' );
+            } else {
+                $value = masvideos_implode_text_attributes( $attribute->get_options() );
+            }
+
+            // Store in format MasVideos uses in meta.
+            $meta_values[ $attribute_key ] = array(
+                'name'         => $attribute->get_name(),
+                'value'        => $value,
+                'position'     => $attribute->get_position(),
+                'is_visible'   => $attribute->get_visible() ? 1 : 0,
+                'is_taxonomy'  => $attribute->is_taxonomy() ? 1 : 0,
+            );
+        }
+
+        // Assign terms, restoring the earlier assignments if WordPress rejects one.
+        $previous = array();
+        foreach ( $term_ids as $taxonomy => $ids ) {
+            $current               = get_the_terms( $movie->get_id(), $taxonomy );
+            $previous[ $taxonomy ] = is_array( $current ) ? wp_list_pluck( $current, 'term_id' ) : array();
+
+            $result = wp_set_object_terms( $movie->get_id(), $ids, $taxonomy );
+            if ( is_wp_error( $result ) ) {
+                foreach ( $previous as $previous_taxonomy => $previous_ids ) {
+                    wp_set_object_terms( $movie->get_id(), $previous_ids, $previous_taxonomy );
+                }
+                do_action( 'masvideos_movie_attribute_error', $result, $movie );
+                return;
+            }
+        }
+
+        update_post_meta( $movie->get_id(), '_movie_attributes', $meta_values );
+
+        foreach ( array_keys( (array) $attributes ) as $attribute_key ) {
+            delete_transient( 'masvideos_layered_nav_counts_' . $attribute_key );
         }
     }
 

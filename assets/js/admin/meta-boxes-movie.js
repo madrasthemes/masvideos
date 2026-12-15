@@ -621,7 +621,11 @@ jQuery( function( $ ) {
             security    : masvideos_admin_meta_boxes.save_attributes_movie_nonce
         };
 
-        $.post( masvideos_admin_meta_boxes.ajax_url, data, function() {
+        $.post( masvideos_admin_meta_boxes.ajax_url, data, function( response ) {
+            if ( response && ! response.success && response.data && response.data.error ) {
+                window.alert( response.data.error );
+            }
+
             // Reload variations panel.
             var this_page = window.location.toString();
             this_page = this_page.replace( 'post-new.php?', 'post.php?post=' + masvideos_admin_meta_boxes.post_id + '&action=edit&' );

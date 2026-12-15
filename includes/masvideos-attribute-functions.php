@@ -892,8 +892,85 @@ function masvideos_delete_attribute( $id ) {
  * @return int
  */
 function masvideos_attribute_uasort_comparison( $a, $b ) {
-    if ( $a['position'] === $b['position'] ) {
+    // Removed attributes are null (see set_attributes()); keep them after the others.
+    $a_position = is_null( $a ) ? PHP_INT_MAX : $a['position'];
+    $b_position = is_null( $b ) ? PHP_INT_MAX : $b['position'];
+    if ( $a_position === $b_position ) {
         return 0;
     }
-    return ( $a['position'] < $b['position'] ) ? -1 : 1;
+    return ( $a_position < $b_position ) ? -1 : 1;
+}
+/**
+ * Check that a movie attribute collection can be saved as a whole.
+ *
+ * Every taxonomy attribute must use a taxonomy registered for movies and every
+ * option must resolve to a term. Attributes set to null (removals) and custom
+ * attributes need no lookup. Nothing is written to the movie.
+ *
+ * @since 1.3.7
+ * @param array $attributes Attributes keyed by attribute key, as returned by MasVideos_Movie::get_attributes().
+ * @return true|WP_Error
+ */
+function masvideos_validate_movie_attributes( $attributes ) {
+    foreach ( (array) $attributes as $attribute ) {
+        if ( is_null( $attribute ) ) {
+            continue;
+        }
+
+        if ( ! $attribute instanceof MasVideos_Movie_Attribute ) {
+            return new WP_Error( 'masvideos_invalid_movie_attribute', __( 'Invalid movie attribute.', 'masvideos' ) );
+        }
+
+        if ( ! $attribute->is_taxonomy() ) {
+            continue;
+        }
+
+        $taxonomy = $attribute->get_name();
+        if ( ! is_object_in_taxonomy( 'movie', $taxonomy ) ) {
+            return new WP_Error(
+                'masvideos_invalid_movie_attribute',
+                /* translators: %s: movie attribute taxonomy name */
+                sprintf( __( 'The "%s" attribute is not registered for movies.', 'masvideos' ), $taxonomy )
+            );
+        }
+
+        $terms = $attribute->get_terms();
+        if ( ! is_array( $terms ) || count( $terms ) !== count( $attribute->get_options() ) ) {
+            return new WP_Error(
+                'masvideos_invalid_movie_attribute',
+                /* translators: %s: movie attribute label */
+                sprintf( __( 'Some terms of the "%s" attribute no longer exist.', 'masvideos' ), masvideos_movie_attribute_label( $taxonomy ) )
+            );
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Save a movie and return the attribute error raised while saving it, if any.
+ *
+ * The data store keeps the previous attributes when it fires
+ * `masvideos_movie_attribute_error`; this lets callers report that.
+ *
+ * @since 1.3.7
+ * @param MasVideos_Movie $movie Movie to save.
+ * @return WP_Error|null
+ */
+function masvideos_save_movie_and_get_attribute_error( $movie ) {
+    $attribute_error = null;
+    $on_error        = static function ( $error, $saved_movie ) use ( &$attribute_error, $movie ) {
+        if ( $saved_movie === $movie ) {
+            $attribute_error = $error;
+        }
+    };
+
+    add_action( 'masvideos_movie_attribute_error', $on_error, 10, 2 );
+    try {
+        $movie->save();
+    } finally {
+        remove_action( 'masvideos_movie_attribute_error', $on_error, 10 );
+    }
+
+    return $attribute_error;
 }
