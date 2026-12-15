@@ -23,6 +23,13 @@ class MasVideos_Post_Data {
     private static $editing_term = null;
 
     /**
+     * Post IDs currently being cleaned up on delete to prevent re-entrancy.
+     *
+     * @var array<int, bool>
+     */
+    private static $deleting_post_ids = array();
+
+    /**
      * Hook in methods.
      */
     public static function init() {
@@ -43,6 +50,9 @@ class MasVideos_Post_Data {
 
         // Sync person credits when a movie or TV show is permanently deleted.
         add_action( 'before_delete_post', array( __CLASS__, 'sync_person_credits_on_delete' ) );
+
+        // Clean up associated episodes and media when a movie, TV show, or episode is permanently deleted.
+        add_action( 'before_delete_post', array( __CLASS__, 'cleanup_orphans_on_delete' ) );
     }
 
     /**
@@ -375,6 +385,247 @@ class MasVideos_Post_Data {
                 $person->save();
             }
         }
+    }
+
+    /**
+     * Clean up associated episodes and media when a movie, TV show, or episode is permanently deleted.
+     *
+     * @param int $post_id Post ID being permanently deleted.
+     */
+    public static function cleanup_orphans_on_delete( $post_id ) {
+        $post_id = absint( $post_id );
+
+        if ( ! $post_id || isset( self::$deleting_post_ids[ $post_id ] ) ) {
+            return;
+        }
+
+        $post_type = get_post_type( $post_id );
+
+        if ( ! in_array( $post_type, array( 'movie', 'tv_show', 'episode' ), true ) ) {
+            return;
+        }
+
+        self::$deleting_post_ids[ $post_id ] = true;
+
+        try {
+            if ( 'tv_show' === $post_type && apply_filters( 'masvideos_delete_associated_episodes_on_delete', true, $post_id ) ) {
+                self::delete_tv_show_episodes( $post_id );
+            }
+
+            self::delete_associated_media( $post_id, $post_type );
+        } finally {
+            unset( self::$deleting_post_ids[ $post_id ] );
+        }
+    }
+
+    /**
+     * Permanently delete episodes associated with a TV show.
+     *
+     * @param int $tv_show_id TV show post ID.
+     */
+    private static function delete_tv_show_episodes( $tv_show_id ) {
+        $episode_ids = array();
+
+        $seasons = get_post_meta( $tv_show_id, '_seasons', true );
+        if ( is_array( $seasons ) ) {
+            foreach ( $seasons as $season ) {
+                if ( is_array( $season ) && ! empty( $season['episodes'] ) && is_array( $season['episodes'] ) ) {
+                    foreach ( $season['episodes'] as $episode_id ) {
+                        $episode_ids[] = absint( $episode_id );
+                    }
+                }
+            }
+        }
+
+        $linked_episode_ids = get_posts(
+            array(
+                'post_type'              => 'episode',
+                'post_status'            => 'any',
+                'posts_per_page'         => -1,
+                'fields'                 => 'ids',
+                'meta_key'               => '_tv_show_id',
+                'meta_value'             => $tv_show_id,
+                'suppress_filters'       => true,
+                'no_found_rows'          => true,
+                'update_post_meta_cache' => false,
+                'update_post_term_cache' => false,
+            )
+        );
+
+        if ( is_array( $linked_episode_ids ) ) {
+            foreach ( $linked_episode_ids as $episode_id ) {
+                $episode_ids[] = absint( $episode_id );
+            }
+        }
+
+        $episode_ids = array_values( array_unique( array_filter( $episode_ids ) ) );
+
+        foreach ( $episode_ids as $episode_id ) {
+            if ( $episode_id === $tv_show_id || 'episode' !== get_post_type( $episode_id ) ) {
+                continue;
+            }
+
+            $linked_tv_show_id = (int) get_post_meta( $episode_id, '_tv_show_id', true );
+            if ( $linked_tv_show_id > 0 && $linked_tv_show_id !== $tv_show_id ) {
+                continue;
+            }
+
+            wp_delete_post( $episode_id, true );
+        }
+    }
+
+    /**
+     * Permanently delete unshared media attachments associated with a movie, TV show, or episode.
+     *
+     * @param int    $post_id   Post ID being permanently deleted.
+     * @param string $post_type Post type ('movie', 'tv_show', or 'episode').
+     */
+    private static function delete_associated_media( $post_id, $post_type ) {
+        $attachment_ids = array();
+
+        $thumbnail_id = absint( get_post_meta( $post_id, '_thumbnail_id', true ) );
+        if ( $thumbnail_id ) {
+            $attachment_ids[] = $thumbnail_id;
+        }
+
+        $gallery_raw = get_post_meta( $post_id, '_' . $post_type . '_image_gallery', true );
+        if ( is_string( $gallery_raw ) && '' !== $gallery_raw ) {
+            foreach ( explode( ',', $gallery_raw ) as $gallery_id ) {
+                $attachment_ids[] = absint( $gallery_id );
+            }
+        } elseif ( is_array( $gallery_raw ) ) {
+            foreach ( $gallery_raw as $gallery_id ) {
+                $attachment_ids[] = absint( $gallery_id );
+            }
+        }
+
+        if ( 'movie' === $post_type ) {
+            $attachment_ids[] = absint( get_post_meta( $post_id, '_movie_attachment_id', true ) );
+        } elseif ( 'episode' === $post_type ) {
+            $attachment_ids[] = absint( get_post_meta( $post_id, '_episode_attachment_id', true ) );
+        } elseif ( 'tv_show' === $post_type ) {
+            $seasons = get_post_meta( $post_id, '_seasons', true );
+            if ( is_array( $seasons ) ) {
+                foreach ( $seasons as $season ) {
+                    if ( is_array( $season ) && ! empty( $season['image_id'] ) ) {
+                        $attachment_ids[] = absint( $season['image_id'] );
+                    }
+                }
+            }
+        }
+
+        $child_attachments = get_posts(
+            array(
+                'post_type'              => 'attachment',
+                'post_status'            => 'any',
+                'post_parent'            => $post_id,
+                'posts_per_page'         => -1,
+                'fields'                 => 'ids',
+                'suppress_filters'       => true,
+                'no_found_rows'          => true,
+                'update_post_meta_cache' => false,
+                'update_post_term_cache' => false,
+            )
+        );
+
+        if ( is_array( $child_attachments ) ) {
+            foreach ( $child_attachments as $child_id ) {
+                $attachment_ids[] = absint( $child_id );
+            }
+        }
+
+        $attachment_ids = array_values( array_unique( array_filter( $attachment_ids ) ) );
+
+        foreach ( $attachment_ids as $attachment_id ) {
+            if ( 'attachment' !== get_post_type( $attachment_id ) ) {
+                continue;
+            }
+
+            if ( ! apply_filters( 'masvideos_delete_associated_media_on_delete', true, $attachment_id, $post_id, $post_type ) ) {
+                continue;
+            }
+
+            if ( self::is_attachment_used_elsewhere( $attachment_id, $post_id ) ) {
+                continue;
+            }
+
+            wp_delete_attachment( $attachment_id, true );
+        }
+    }
+
+    /**
+     * Check whether an attachment is still referenced by any post other than the one being deleted.
+     *
+     * @param int $attachment_id    Attachment post ID.
+     * @param int $excluded_post_id Post ID being deleted.
+     * @return bool
+     */
+    private static function is_attachment_used_elsewhere( $attachment_id, $excluded_post_id ) {
+        global $wpdb;
+
+        $attachment = get_post( $attachment_id );
+        if ( $attachment && (int) $attachment->post_parent > 0 && (int) $attachment->post_parent !== $excluded_post_id && get_post( (int) $attachment->post_parent ) ) {
+            return true;
+        }
+
+        // Check scalar attachment meta keys.
+        $scalar_match = $wpdb->get_var(
+            $wpdb->prepare(
+                "SELECT pm.post_id
+                FROM {$wpdb->postmeta} pm
+                INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+                WHERE pm.post_id != %d
+                    AND pm.meta_key IN ( '_thumbnail_id', '_movie_attachment_id', '_episode_attachment_id', '_video_attachment_id' )
+                    AND pm.meta_value = %s
+                LIMIT 1",
+                $excluded_post_id,
+                (string) $attachment_id
+            )
+        );
+
+        if ( $scalar_match ) {
+            return true;
+        }
+
+        // Check comma-separated gallery meta keys.
+        $gallery_match = $wpdb->get_var(
+            $wpdb->prepare(
+                "SELECT pm.post_id
+                FROM {$wpdb->postmeta} pm
+                INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+                WHERE pm.post_id != %d
+                    AND pm.meta_key IN ( '_movie_image_gallery', '_tv_show_image_gallery', '_episode_image_gallery', '_video_image_gallery', '_person_image_gallery' )
+                    AND FIND_IN_SET( %d, pm.meta_value ) > 0
+                LIMIT 1",
+                $excluded_post_id,
+                $attachment_id
+            )
+        );
+
+        if ( $gallery_match ) {
+            return true;
+        }
+
+        // Check serialized season image_id entries on other TV shows.
+        $int_like = '%' . $wpdb->esc_like( '"image_id";i:' . $attachment_id . ';' ) . '%';
+        $str_like = '%' . $wpdb->esc_like( '"image_id";s:' . strlen( (string) $attachment_id ) . ':"' . $attachment_id . '";' ) . '%';
+
+        $season_match = $wpdb->get_var(
+            $wpdb->prepare(
+                "SELECT pm.post_id
+                FROM {$wpdb->postmeta} pm
+                INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+                WHERE pm.post_id != %d
+                    AND pm.meta_key = '_seasons'
+                    AND ( pm.meta_value LIKE %s OR pm.meta_value LIKE %s )
+                LIMIT 1",
+                $excluded_post_id,
+                $int_like,
+                $str_like
+            )
+        );
+
+        return (bool) $season_match;
     }
 }
 
