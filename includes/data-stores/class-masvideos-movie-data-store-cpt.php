@@ -617,21 +617,21 @@ class MasVideos_Movie_Data_Store_CPT extends MasVideos_Data_Store_WP implements 
             return;
         }
 
-        $term_ids    = array();
+        $terms       = array();
         $meta_values = array();
 
         foreach ( (array) $attributes as $attribute_key => $attribute ) {
             if ( is_null( $attribute ) ) {
                 if ( taxonomy_exists( $attribute_key ) ) {
                     // Handle attributes that have been unset.
-                    $term_ids[ $attribute_key ] = array();
+                    $terms[ $attribute_key ] = array();
                 }
                 continue;
             }
 
             $value = '';
             if ( $attribute->is_taxonomy() ) {
-                $term_ids[ $attribute->get_name() ] = wp_list_pluck( $attribute->get_terms(), 'term_id' );
+                $terms[ $attribute->get_name() ] = $attribute->get_terms();
             } else {
                 $value = masvideos_implode_text_attributes( $attribute->get_options() );
             }
@@ -646,27 +646,95 @@ class MasVideos_Movie_Data_Store_CPT extends MasVideos_Data_Store_WP implements 
             );
         }
 
-        // Assign terms, restoring the earlier assignments if WordPress rejects one.
+        // Read the current relationships first, so a failed write can be undone.
         $previous = array();
-        foreach ( $term_ids as $taxonomy => $ids ) {
-            $current               = get_the_terms( $movie->get_id(), $taxonomy );
-            $previous[ $taxonomy ] = is_array( $current ) ? wp_list_pluck( $current, 'term_id' ) : array();
-
-            $result = wp_set_object_terms( $movie->get_id(), $ids, $taxonomy );
-            if ( is_wp_error( $result ) ) {
-                foreach ( $previous as $previous_taxonomy => $previous_ids ) {
-                    wp_set_object_terms( $movie->get_id(), $previous_ids, $previous_taxonomy );
-                }
-                do_action( 'masvideos_movie_attribute_error', $result, $movie );
+        foreach ( array_keys( $terms ) as $taxonomy ) {
+            $current = wp_get_object_terms( $movie->get_id(), $taxonomy, array( 'update_term_meta_cache' => false ) );
+            if ( is_wp_error( $current ) ) {
+                do_action( 'masvideos_movie_attribute_error', $current, $movie );
                 return;
+            }
+            $previous[ $taxonomy ] = $current;
+        }
+
+        // Assign terms. wp_set_object_terms() silently skips term IDs that no longer
+        // exist, so check the term taxonomy IDs it returns against the requested terms.
+        $error   = null;
+        $written = array();
+        foreach ( $terms as $taxonomy => $taxonomy_terms ) {
+            $result = wp_set_object_terms( $movie->get_id(), wp_list_pluck( $taxonomy_terms, 'term_id' ), $taxonomy );
+            if ( is_wp_error( $result ) ) {
+                // Nothing was assigned for this taxonomy.
+                $error = $result;
+                break;
+            }
+            $written[] = $taxonomy;
+            if ( ! self::same_ids( $result, wp_list_pluck( $taxonomy_terms, 'term_taxonomy_id' ) ) ) {
+                $error = new WP_Error(
+                    'masvideos_invalid_movie_attribute',
+                    /* translators: %s: movie attribute label */
+                    sprintf( __( 'Some terms of the "%s" attribute could not be assigned.', 'masvideos' ), masvideos_movie_attribute_label( $taxonomy ) )
+                );
+                break;
             }
         }
 
-        update_post_meta( $movie->get_id(), '_movie_attributes', $meta_values );
+        if ( ! $error && ! $this->update_attribute_meta( $movie->get_id(), $meta_values ) ) {
+            $error = new WP_Error( 'masvideos_movie_attribute_meta_error', __( 'The movie attributes could not be stored.', 'masvideos' ) );
+        }
+
+        if ( $error ) {
+            $restored = true;
+            foreach ( $written as $taxonomy ) {
+                $result   = wp_set_object_terms( $movie->get_id(), wp_list_pluck( $previous[ $taxonomy ], 'term_id' ), $taxonomy );
+                $restored = $restored && ! is_wp_error( $result ) && self::same_ids( $result, wp_list_pluck( $previous[ $taxonomy ], 'term_taxonomy_id' ) );
+            }
+            if ( ! $restored ) {
+                $error = new WP_Error(
+                    'masvideos_movie_attribute_restore_error',
+                    /* translators: %s: error message */
+                    sprintf( __( '%s The previous attribute terms could not be fully restored.', 'masvideos' ), $error->get_error_message() )
+                );
+            }
+            do_action( 'masvideos_movie_attribute_error', $error, $movie );
+            return;
+        }
 
         foreach ( array_keys( (array) $attributes ) as $attribute_key ) {
             delete_transient( 'masvideos_layered_nav_counts_' . $attribute_key );
         }
+    }
+
+    /**
+     * Store the attribute meta and confirm it was stored.
+     *
+     * update_post_meta() also returns false when the value is unchanged, so a
+     * false result only means failure if the stored value differs.
+     *
+     * @param int   $movie_id    Movie ID.
+     * @param array $meta_values Attribute meta.
+     * @return bool
+     */
+    private function update_attribute_meta( $movie_id, $meta_values ) {
+        if ( false !== update_post_meta( $movie_id, '_movie_attributes', $meta_values ) ) {
+            return true;
+        }
+        return maybe_serialize( get_post_meta( $movie_id, '_movie_attributes', true ) ) === maybe_serialize( $meta_values );
+    }
+
+    /**
+     * Whether two lists contain the same IDs, ignoring order and type.
+     *
+     * @param array $a IDs.
+     * @param array $b IDs.
+     * @return bool
+     */
+    private static function same_ids( $a, $b ) {
+        $a = array_map( 'intval', (array) $a );
+        $b = array_map( 'intval', (array) $b );
+        sort( $a );
+        sort( $b );
+        return $a === $b;
     }
 
     /**

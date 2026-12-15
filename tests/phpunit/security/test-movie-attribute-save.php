@@ -313,4 +313,225 @@ class MasVideos_Test_Movie_Attribute_Save extends MasVideos_Unit_Test_Case {
 		$this->assertSame( $before, $this->persisted() );
 		MasVideos_Admin_Meta_Boxes::$meta_box_errors = array();
 	}
+
+	/* ---------------------------------------------------------------------
+	 * PR #139 review: verify what was actually stored (R2, R3).
+	 * ------------------------------------------------------------------- */
+
+	/** The requested change used by the review scenarios. */
+	private function requested_change() {
+		return array(
+			$this->taxonomy_attribute( 'language', array( $this->terms['Tamil'] ), 0 ),
+			$this->taxonomy_attribute( 'country', array( $this->terms['France'] ), 1 ),
+			$this->custom_attribute( 'Format', array( '4K' ), 2 ),
+		);
+	}
+
+	public static function block_attribute_meta( $check, $object_id, $meta_key ) {
+		return '_movie_attributes' === $meta_key ? false : $check;
+	}
+
+	/** R2: a failed _movie_attributes write restores the terms and reports an error. */
+	public function test_failed_attribute_meta_write_restores_terms_on_existing_movie() {
+		$before = $this->persisted();
+
+		add_filter( 'update_post_metadata', array( __CLASS__, 'block_attribute_meta' ), 10, 3 );
+		try {
+			$error = $this->save_with( $this->requested_change() );
+		} finally {
+			remove_filter( 'update_post_metadata', array( __CLASS__, 'block_attribute_meta' ), 10 );
+		}
+
+		$this->assertInstanceOf( 'WP_Error', $error );
+		$this->assertSame( 'masvideos_movie_attribute_meta_error', $error->get_error_code() );
+		$this->assertSame( $before, $this->persisted() );
+		$this->assertSame( array( 'English' ), $before['language'] );
+		$this->assertSame( array( 'India' ), $before['country'] );
+		$this->assertSame( 'HD', $before['meta']['format']['value'] );
+	}
+
+	/** R2: the same failure on a new movie leaves no attribute terms or meta. */
+	public function test_failed_attribute_meta_write_on_new_movie() {
+		$movie = new MasVideos_Movie();
+		$movie->set_name( 'New attribute movie' );
+		$movie->set_status( 'publish' );
+		$movie->set_attributes( $this->requested_change() );
+
+		add_filter( 'add_post_metadata', array( __CLASS__, 'block_attribute_meta' ), 10, 3 );
+		add_filter( 'update_post_metadata', array( __CLASS__, 'block_attribute_meta' ), 10, 3 );
+		try {
+			$error = masvideos_save_movie_and_get_attribute_error( $movie );
+		} finally {
+			remove_filter( 'add_post_metadata', array( __CLASS__, 'block_attribute_meta' ), 10 );
+			remove_filter( 'update_post_metadata', array( __CLASS__, 'block_attribute_meta' ), 10 );
+		}
+
+		$this->assertInstanceOf( 'WP_Error', $error );
+		$this->assertSame( 'masvideos_movie_attribute_meta_error', $error->get_error_code() );
+		$this->movie_id = $movie->get_id();
+		$this->assertGreaterThan( 0, $this->movie_id );
+		$state = $this->persisted();
+		$this->assertSame( array(), $state['language'] );
+		$this->assertSame( array(), $state['country'] );
+		$this->assertSame( '', $state['meta'] );
+	}
+
+	/** R2: saving unchanged attributes (update_post_meta() returns false) is not an error. */
+	public function test_unchanged_attribute_meta_is_not_an_error() {
+		$before = $this->persisted();
+		$this->assertNull(
+			$this->save_with(
+				array(
+					$this->taxonomy_attribute( 'language', array( $this->terms['English'] ), 0 ),
+					$this->taxonomy_attribute( 'country', array( $this->terms['India'] ), 1 ),
+					$this->custom_attribute( 'Format', array( 'HD' ), 2 ),
+				)
+			)
+		);
+		$this->assertSame( $before, $this->persisted() );
+		$this->assertEmpty( $this->errors );
+	}
+
+	/** R3: the exact review scenario, France deleted right after Language was assigned. */
+	public function test_term_deleted_during_save_restores_relationships() {
+		$before = $this->persisted();
+		$delete = static function ( $object_id, $terms, $tt_ids, $taxonomy ) {
+			if ( 'movie_language' === $taxonomy ) {
+				$term = get_term_by( 'name', 'France', 'movie_country' );
+				if ( $term ) {
+					wp_delete_term( $term->term_id, 'movie_country' );
+				}
+			}
+		};
+
+		add_action( 'set_object_terms', $delete, 10, 4 );
+		try {
+			$error = $this->save_with( $this->requested_change() );
+		} finally {
+			remove_action( 'set_object_terms', $delete, 10 );
+		}
+
+		$this->assertInstanceOf( 'WP_Error', $error );
+		$this->assertSame( 'masvideos_invalid_movie_attribute', $error->get_error_code() );
+		$this->assertStringContainsString( 'Country', $error->get_error_message() );
+		$this->assertSame( $before, $this->persisted() );
+		$this->assertSame( array( 'India' ), $before['country'] );
+	}
+
+	/** R3: when the previous term is gone too, the incomplete restore is reported. */
+	public function test_failed_restore_is_reported() {
+		$delete = static function ( $object_id, $terms, $tt_ids, $taxonomy ) {
+			if ( 'movie_language' === $taxonomy ) {
+				foreach ( array( 'France', 'India' ) as $name ) {
+					$term = get_term_by( 'name', $name, 'movie_country' );
+					if ( $term ) {
+						wp_delete_term( $term->term_id, 'movie_country' );
+					}
+				}
+			}
+		};
+
+		add_action( 'set_object_terms', $delete, 10, 4 );
+		try {
+			$error = $this->save_with( $this->requested_change() );
+		} finally {
+			remove_action( 'set_object_terms', $delete, 10 );
+		}
+
+		$this->assertInstanceOf( 'WP_Error', $error );
+		$this->assertSame( 'masvideos_movie_attribute_restore_error', $error->get_error_code() );
+		$this->assertStringContainsString( 'could not be fully restored', $error->get_error_message() );
+		$state = $this->persisted();
+		$this->assertSame( array( 'English' ), $state['language'] );
+		$this->assertSame( 'HD', $state['meta']['format']['value'] );
+	}
+
+	/** R3: an error while reading the current relationships stops before any write. */
+	public function test_error_reading_previous_relationships_changes_nothing() {
+		$before = $this->persisted();
+		$fail   = static function ( $terms, $object_ids, $taxonomies ) {
+			return in_array( 'movie_country', (array) $taxonomies, true ) ? new WP_Error( 'read_failed', 'Read failed' ) : $terms;
+		};
+
+		add_filter( 'get_object_terms', $fail, 10, 3 );
+		try {
+			$error = $this->save_with( $this->requested_change() );
+		} finally {
+			remove_filter( 'get_object_terms', $fail, 10 );
+		}
+
+		$this->assertInstanceOf( 'WP_Error', $error );
+		$this->assertSame( 'read_failed', $error->get_error_code() );
+		$this->assertSame( $before, $this->persisted() );
+	}
+
+	/** R3: ordinary saves that do not change attributes do no attribute reads or writes. */
+	public function test_save_without_attribute_changes_skips_attribute_writes() {
+		$movie = new MasVideos_Movie( $this->movie_id );
+		$movie->set_name( 'Renamed only' );
+		$calls = array();
+		$read  = static function ( $terms ) use ( &$calls ) {
+			// Reads made by the attribute save itself (not by cache clearing, which reloads the movie).
+			if ( false !== strpos( wp_debug_backtrace_summary(), '->update_attributes' ) ) {
+				$calls[] = 'read';
+			}
+			return $terms;
+		};
+		$write = static function ( $object_id, $terms, $tt_ids, $taxonomy ) use ( &$calls ) {
+			if ( in_array( $taxonomy, array( 'movie_language', 'movie_country' ), true ) ) {
+				$calls[] = 'terms';
+			}
+		};
+		$meta = static function ( $check, $object_id, $meta_key ) use ( &$calls ) {
+			if ( '_movie_attributes' === $meta_key ) {
+				$calls[] = 'meta';
+			}
+			return $check;
+		};
+
+		add_filter( 'get_object_terms', $read );
+		add_action( 'set_object_terms', $write, 10, 4 );
+		add_filter( 'update_post_metadata', $meta, 10, 3 );
+		try {
+			$this->assertNull( masvideos_save_movie_and_get_attribute_error( $movie ) );
+		} finally {
+			remove_filter( 'get_object_terms', $read );
+			remove_action( 'set_object_terms', $write, 10 );
+			remove_filter( 'update_post_metadata', $meta, 10 );
+		}
+
+		$this->assertSame( array(), $calls );
+		$this->assertSame( 'Renamed only', get_post( $this->movie_id )->post_title );
+	}
+
+	/** R2: the AJAX caller reports a failed meta write. */
+	public function test_ajax_save_reports_failed_meta_write() {
+		wp_set_current_user( $this->make_user( 'administrator' ) );
+		$before = $this->persisted();
+
+		$_POST    = array(
+			'security' => wp_create_nonce( 'save-attributes-movie' ),
+			'post_id'  => $this->movie_id,
+			'data'     => http_build_query(
+				array(
+					'attribute_names'      => array( 'movie_language', 'movie_country', 'Format' ),
+					'attribute_values'     => array( array( $this->terms['Tamil'] ), array( $this->terms['France'] ), '4K' ),
+					'attribute_position'   => array( 0, 1, 2 ),
+					'attribute_visibility' => array( 1, 1, 1 ),
+				)
+			),
+		);
+		$_REQUEST = $_POST;
+
+		add_filter( 'update_post_metadata', array( __CLASS__, 'block_attribute_meta' ), 10, 3 );
+		try {
+			$result = $this->capture_ajax( array( 'MasVideos_AJAX', 'save_attributes_movie' ) );
+		} finally {
+			remove_filter( 'update_post_metadata', array( __CLASS__, 'block_attribute_meta' ), 10 );
+		}
+
+		$this->assertFalse( $result['json']['success'] );
+		$this->assertStringContainsString( 'could not be stored', $result['json']['data']['error'] );
+		$this->assertSame( $before, $this->persisted() );
+	}
 }
