@@ -78,6 +78,27 @@ class MasVideos_Customizer {
             )
         );
 
+        $wp_customize->add_setting(
+            'masvideos_youtube_api',
+            array(
+                'default'              => '',
+                'type'                 => 'option',
+                'capability'           => 'manage_masvideos',
+                'sanitize_callback'    => 'sanitize_text_field',
+            )
+        );
+
+        $wp_customize->add_control(
+            'masvideos_youtube_api',
+            array(
+                'label'       => esc_html__( 'YouTube API Key', 'masvideos' ),
+                'description' => esc_html__( 'Add YouTube Data API v3 Key to integrate with YouTube.', 'masvideos' ),
+                'section'     => 'masvideos_general',
+                'settings'    => 'masvideos_youtube_api',
+                'type'        => 'text',
+            )
+        );
+
         $disable_post_types = array(
             'masvideos_disable_movies'   => array(
                 'label'       => esc_html__( 'Disable Movies', 'masvideos' ),
