@@ -285,7 +285,7 @@ class MasVideos_Test_Movie_CSV_Importer extends MasVideos_Unit_Test_Case {
 	}
 
 	/** Use the admin mapper and real CSV reader rather than injecting parsed attributes. */
-	private function import_attribute_row( $row ) {
+	private function import_attribute_row( $row, $update_existing = null ) {
 		$headers = array_keys( $row );
 		$mapper  = new ReflectionMethod( 'MasVideos_Movie_CSV_Importer_Controller', 'auto_map_columns' );
 		$mapper->setAccessible( true );
@@ -295,7 +295,7 @@ class MasVideos_Test_Movie_CSV_Importer extends MasVideos_Unit_Test_Case {
 			array(
 				'mapping'         => array_combine( $headers, $mapped ),
 				'parse'           => true,
-				'update_existing' => isset( $row['ID'] ),
+				'update_existing' => null === $update_existing ? isset( $row['ID'] ) : $update_existing,
 			)
 		);
 		return $reader->import();
@@ -604,6 +604,139 @@ class MasVideos_Test_Movie_CSV_Importer extends MasVideos_Unit_Test_Case {
 		$this->assertCount( 1, $result['failed'], wp_json_encode( $result ) );
 		$this->assertEmpty( $result['updated'] );
 		$this->assertStringContainsString( "Movie #$id was updated, but its attributes were not changed", $result['failed'][0]->get_error_message() );
+		$this->assertSame( array( 'English' ), wp_get_object_terms( $id, 'movie_language', array( 'fields' => 'names' ) ) );
+		$this->assertSame( $before, get_post_meta( $id, '_movie_attributes', true ) );
+	}
+
+	/* ---------------------------------------------------------------------
+	 * PR #139 review R1: cleanup only removes a movie this save created.
+	 * ------------------------------------------------------------------- */
+
+	/** Unregister movie_country once movie_language has been assigned (a write-time failure). */
+	public static function break_country_write( $object_id, $terms, $tt_ids, $taxonomy ) {
+		if ( 'movie_language' === $taxonomy ) {
+			unregister_taxonomy( 'movie_country' );
+		}
+	}
+
+	private function two_attribute_row( $name ) {
+		return array(
+			'Name'                 => $name,
+			'Attribute 1 name'     => 'Language',
+			'Attribute 1 value(s)' => 'English',
+			'Attribute 1 global'   => '1',
+			'Attribute 2 name'     => 'Country',
+			'Attribute 2 value(s)' => 'India',
+			'Attribute 2 global'   => '1',
+		);
+	}
+
+	private function import_with_write_failure( $row, $update_existing = null ) {
+		add_action( 'set_object_terms', array( __CLASS__, 'break_country_write' ), 10, 4 );
+		try {
+			return $this->import_attribute_row( $row, $update_existing );
+		} finally {
+			remove_action( 'set_object_terms', array( __CLASS__, 'break_country_write' ), 10 );
+		}
+	}
+
+	/** The reviewer's scenario: a pre-insert filter returns an existing published movie for a new row. */
+	public function test_existing_movie_returned_by_filter_is_never_deleted() {
+		$id    = self::factory()->post->create( array( 'post_type' => 'movie', 'post_status' => 'publish', 'post_title' => 'Original' ) );
+		$match = static function ( $movie ) use ( $id ) {
+			$existing = new MasVideos_Movie( $id );
+			$existing->set_attributes( $movie->get_attributes( 'edit' ) );
+			return $existing;
+		};
+
+		add_filter( 'masvideos_movie_import_pre_insert_movie_object', $match );
+		try {
+			$result = $this->import_with_write_failure( $this->two_attribute_row( 'Incoming row' ) );
+		} finally {
+			remove_filter( 'masvideos_movie_import_pre_insert_movie_object', $match );
+		}
+
+		$this->assertCount( 1, $result['failed'], wp_json_encode( $result ) );
+		$this->assertStringContainsString( "Movie #$id was updated, but its attributes were not changed", $result['failed'][0]->get_error_message() );
+		clean_post_cache( $id );
+		$this->assertInstanceOf( 'WP_Post', get_post( $id ), 'Existing movie deleted' );
+		$this->assertSame( 'publish', get_post_status( $id ) );
+		$this->assertSame( array(), wp_get_object_terms( $id, 'movie_language', array( 'fields' => 'names' ) ) );
+		$this->assertSame( array(), $this->movie_ids_titled( 'Incoming row' ) );
+	}
+
+	/** An "importing" placeholder that existed before the row is never deleted. */
+	public function test_existing_importing_placeholder_is_never_deleted() {
+		// As MasVideos_Movie_CSV_Importer::parse_id_field() creates them for a CSV ID.
+		$id = wp_insert_post( array( 'post_type' => 'movie', 'post_status' => 'importing', 'post_title' => 'Import placeholder for 900' ) );
+		$this->assertGreaterThan( 0, $id );
+		add_post_meta( $id, '_original_id', '900' );
+
+		$row       = $this->two_attribute_row( 'Placeholder row' );
+		$row['ID'] = '900';
+		$result    = $this->import_with_write_failure( $row, false );
+
+		$this->assertCount( 1, $result['failed'], wp_json_encode( $result ) );
+		$this->assertStringContainsString( "Movie #$id was saved, but its attributes were not changed", $result['failed'][0]->get_error_message() );
+		clean_post_cache( $id );
+		$this->assertInstanceOf( 'WP_Post', get_post( $id ), 'Placeholder deleted' );
+		$this->assertSame( array(), wp_get_object_terms( $id, 'movie_language', array( 'fields' => 'names' ) ) );
+	}
+
+	/** A movie created by the failing row is removed, and only that movie. */
+	public function test_movie_created_by_failing_row_is_removed() {
+		$other  = self::factory()->post->create( array( 'post_type' => 'movie', 'post_status' => 'publish', 'post_title' => 'Bystander' ) );
+		$result = $this->import_with_write_failure( $this->two_attribute_row( 'Created then removed' ) );
+
+		$this->assertCount( 1, $result['failed'], wp_json_encode( $result ) );
+		$this->assertStringStartsWith( 'The movie was not imported: ', $result['failed'][0]->get_error_message() );
+		$this->assertSame( array(), $this->movie_ids_titled( 'Created then removed' ) );
+		$this->assertInstanceOf( 'WP_Post', get_post( $other ) );
+	}
+
+	/** A cleanup that does not happen is reported, with the movie ID. */
+	public function test_failed_cleanup_is_reported() {
+		add_filter( 'pre_delete_post', '__return_false' );
+		try {
+			$result = $this->import_with_write_failure( $this->two_attribute_row( 'Undeletable' ) );
+		} finally {
+			remove_filter( 'pre_delete_post', '__return_false' );
+		}
+
+		$this->assertCount( 1, $result['failed'], wp_json_encode( $result ) );
+		$ids = $this->movie_ids_titled( 'Undeletable' );
+		$this->assertCount( 1, $ids );
+		$this->assertStringContainsString( "the incomplete movie #{$ids[0]} could not be removed", $result['failed'][0]->get_error_message() );
+	}
+
+	/** R2 through the importer: a failed meta write on an update row is reported. */
+	public function test_failed_attribute_meta_write_is_reported_for_update_row() {
+		$row = $this->two_attribute_row( 'Meta failure' ) + array(
+			'Attribute 3 name'     => 'Format',
+			'Attribute 3 value(s)' => 'HD',
+			'Attribute 3 global'   => '0',
+		);
+		$result = $this->import_attribute_row( $row );
+		$this->assertCount( 1, $result['imported'], wp_json_encode( $result ) );
+		$id     = $result['imported'][0];
+		$before = get_post_meta( $id, '_movie_attributes', true );
+
+		$block = static function ( $check, $object_id, $meta_key ) {
+			return '_movie_attributes' === $meta_key ? false : $check;
+		};
+		$row['ID']                   = (string) $id;
+		$row['Attribute 1 value(s)'] = 'Tamil';
+		$row['Attribute 3 value(s)'] = '4K';
+		add_filter( 'update_post_metadata', $block, 10, 3 );
+		try {
+			$result = $this->import_attribute_row( $row );
+		} finally {
+			remove_filter( 'update_post_metadata', $block, 10 );
+		}
+
+		$this->assertCount( 1, $result['failed'], wp_json_encode( $result ) );
+		$this->assertStringContainsString( "Movie #$id was updated, but its attributes were not changed", $result['failed'][0]->get_error_message() );
+		clean_post_cache( $id );
 		$this->assertSame( array( 'English' ), wp_get_object_terms( $id, 'movie_language', array( 'fields' => 'names' ) ) );
 		$this->assertSame( $before, get_post_meta( $id, '_movie_attributes', true ) );
 	}

@@ -351,6 +351,11 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 
 			$object = apply_filters( 'masvideos_movie_import_pre_insert_movie_object', $object, $data );
 
+			// The filter may return another movie: use the final object's identity from here on.
+			$existing_id = absint( $object->get_id() );
+			$stored      = $existing_id ? get_post_status( $existing_id ) : false;
+			$updating    = $stored && 'importing' !== $stored;
+
 			// Validate the final object, so an invalid row writes nothing.
 			if ( ! $updating || array_key_exists( 'attributes', $object->get_changes() ) ) {
 				$valid = masvideos_validate_movie_attributes( $object->get_attributes() );
@@ -363,14 +368,24 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 			$attribute_error = masvideos_save_movie_and_get_attribute_error( $object );
 			if ( $attribute_error ) {
 				// The data store kept the previous attributes; say what was written.
-				if ( ! $updating ) {
-					// The movie was created by this row only; do not leave it half imported.
-					wp_delete_post( $object->get_id(), true );
-					/* translators: %s: error message */
-					$message = sprintf( __( 'The movie was not imported: %s', 'masvideos' ), $attribute_error->get_error_message() );
-				} else {
+				$saved_id = absint( $object->get_id() );
+				if ( ! $existing_id && $saved_id ) {
+					// This save created the movie: do not leave it half imported.
+					wp_delete_post( $saved_id, true );
+					if ( get_post( $saved_id ) ) {
+						/* translators: 1: movie ID, 2: error message */
+						$message = sprintf( __( 'The movie was not imported, and the incomplete movie #%1$d could not be removed: %2$s', 'masvideos' ), $saved_id, $attribute_error->get_error_message() );
+					} else {
+						/* translators: %s: error message */
+						$message = sprintf( __( 'The movie was not imported: %s', 'masvideos' ), $attribute_error->get_error_message() );
+					}
+				} elseif ( $updating ) {
 					/* translators: 1: movie ID, 2: error message */
-					$message = sprintf( __( 'Movie #%1$d was updated, but its attributes were not changed: %2$s', 'masvideos' ), $object->get_id(), $attribute_error->get_error_message() );
+					$message = sprintf( __( 'Movie #%1$d was updated, but its attributes were not changed: %2$s', 'masvideos' ), $saved_id, $attribute_error->get_error_message() );
+				} else {
+					// A movie that existed before this row (e.g. an "importing" placeholder) is never deleted.
+					/* translators: 1: movie ID, 2: error message */
+					$message = sprintf( __( 'Movie #%1$d was saved, but its attributes were not changed: %2$s', 'masvideos' ), $saved_id, $attribute_error->get_error_message() );
 				}
 				return new WP_Error( $attribute_error->get_error_code(), $message, array( 'status' => 500 ) );
 			}
