@@ -574,7 +574,7 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 					$terms = $item->get_terms();
 					if ( ! is_array( $terms ) || count( $terms ) !== count( $item->get_options() ) ) {
 						/* translators: %s: movie attribute name */
-						throw new Exception( sprintf( __( 'Could not resolve all terms for "%s".', 'masvideos' ), $name ), 400 );
+						throw new Exception( esc_html( sprintf( __( 'Could not resolve all terms for "%s".', 'masvideos' ), $name ) ), 400 );
 					}
 					$item->set_options( wp_list_pluck( $terms, 'term_id' ) );
 				}
@@ -734,7 +734,7 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 		}
 
 		if ( ! $attribute_id ) {
-			throw new Exception( __( 'Could not create the movie attribute.', 'masvideos' ), 400 );
+			throw new Exception( esc_html__( 'Could not create the movie attribute.', 'masvideos' ), 400 );
 		}
 		$this->ensure_movie_taxonomy( masvideos_attribute_taxonomy_name_by_id( $attribute_id ) );
 		return $attribute_id;
@@ -752,7 +752,7 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 			}
 		}
 		if ( ! $definition || ! $taxonomy || strlen( $taxonomy ) > 32 ) {
-			throw new Exception( __( 'Invalid movie attribute taxonomy.', 'masvideos' ), 400 );
+			throw new Exception( esc_html__( 'Invalid movie attribute taxonomy.', 'masvideos' ), 400 );
 		}
 
 		if ( ! taxonomy_exists( $taxonomy ) ) {
@@ -775,7 +775,7 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 			}
 		}
 		if ( ! is_object_in_taxonomy( 'movie', $taxonomy ) ) {
-			throw new Exception( __( 'The attribute taxonomy is not registered for movies.', 'masvideos' ), 400 );
+			throw new Exception( esc_html__( 'The attribute taxonomy is not registered for movies.', 'masvideos' ), 400 );
 		}
 
 		$masvideos_attributes['movie'][ $taxonomy ] = $definition;
