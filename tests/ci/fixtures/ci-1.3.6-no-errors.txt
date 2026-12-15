@@ -1,0 +1,1 @@
+<div id="error"><p class="wpdberror"><strong>WordPress database error:</strong> [Table &#039;wordpress.wp_pc_masvideos_attribute_taxonomies&#039; doesn&#039;t exist]<br /><code>SELECT * FROM wp_pc_masvideos_attribute_taxonomies WHERE attribute_name != &#039;&#039; ORDER BY attribute_name ASC;</code></p></div>Success: Checks complete. No errors found.
