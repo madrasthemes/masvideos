@@ -482,6 +482,10 @@ class MasVideos_Form_Handler {
                 // Set prop in video object.
                 if ( 'title' === $key ) {
                     $video->set_name( $value );
+                } elseif ( ( 'video_attachment_id' === $key || 'video_choice' === $key ) && $id > 0 && '' === $value && ! array_key_exists( $key, $_POST ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified at the start of edit_video().
+                    // A form without this field (e.g. an older template override) keeps the stored value.
+                    // An explicitly submitted empty value still clears it.
+                    continue;
                 } elseif ( 'video_attachment_id' === $key ) {
                     $has_attachment = ! empty( $value );
                     $video->set_video_attachment_id( $value );
