@@ -634,4 +634,88 @@ class MasVideos_Test_Movie_CSV_Importer extends MasVideos_Unit_Test_Case {
 		$this->assertSame( $message, esc_html( $message ) );
 		$this->assertSame( array(), $this->movie_ids_titled( 'Unresolved term' ) );
 	}
+
+	/* ---------------------------------------------------------------------
+	 * 1.3.7 audit F5: imported ratings never replace local review averages.
+	 * ------------------------------------------------------------------- */
+
+	private function add_review( $movie_id, $rating, $approved = 1 ) {
+		$comment_id = wp_insert_comment(
+			array(
+				'comment_post_ID'  => $movie_id,
+				'comment_content'  => 'Review',
+				'comment_approved' => $approved,
+				'comment_type'     => 'review',
+				'comment_meta'     => null === $rating ? array() : array( 'rating' => $rating ),
+			)
+		);
+		// The rating meta is added after wp_insert_comment() updated the counts; recalculate as a review submission does.
+		MasVideos_Comments::clear_transients( $movie_id );
+		return $comment_id;
+	}
+
+	private function import_vote_average( $movie_id, $value ) {
+		return $this->import_attribute_row(
+			array(
+				'ID'           => (string) $movie_id,
+				'Name'        => get_post( $movie_id )->post_title,
+				'vote_average' => $value,
+			)
+		);
+	}
+
+	private function ratings( $movie_id ) {
+		clean_post_cache( $movie_id );
+		return array(
+			'average' => (string) get_post_meta( $movie_id, '_masvideos_average_rating', true ),
+			'counts'  => get_post_meta( $movie_id, '_masvideos_rating_count', true ),
+		);
+	}
+
+	public function test_new_and_unrated_movies_take_the_imported_rating() {
+		$result = $this->import_attribute_row( array( 'Name' => 'New rated movie', 'vote_average' => '7.2' ) );
+		$this->assertCount( 1, $result['imported'], wp_json_encode( $result ) );
+		$id = $result['imported'][0];
+		$this->assertSame( '7.2', $this->ratings( $id )['average'] );
+
+		// Approved comments without a rating, and unapproved reviews, are not local ratings.
+		$this->add_review( $id, null );
+		$this->add_review( $id, 3, 0 );
+		foreach ( array( '6.5', '0', '10' ) as $value ) {
+			$result = $this->import_vote_average( $id, $value );
+			$this->assertSame( array( $id ), $result['updated'], $value );
+			$this->assertSame( $value, $this->ratings( $id )['average'], $value );
+		}
+		$this->assertEmpty( $this->ratings( $id )['counts'] );
+	}
+
+	public function test_movie_with_approved_reviews_keeps_its_local_average() {
+		$result = $this->import_attribute_row( array( 'Name' => 'Reviewed movie', 'vote_average' => '7.2' ) );
+		$id     = $result['imported'][0];
+		$this->add_review( $id, 4 );
+		$this->add_review( $id, 5 );
+		$local = $this->ratings( $id );
+		$this->assertSame( '4.50', $local['average'] );
+		$this->assertSame( array( 4 => 1, 5 => 1 ), $local['counts'] );
+
+		// Repeated updates, including the valid endpoints, blank and invalid cells.
+		foreach ( array( '7.2', '0', '10', '', 'abc' ) as $value ) {
+			$result = $this->import_vote_average( $id, $value );
+			$this->assertSame( array( $id ), $result['updated'], $value );
+			$this->assertSame( $local, $this->ratings( $id ), $value );
+		}
+
+		// A later review is still averaged locally.
+		$this->add_review( $id, 3 );
+		$this->assertSame( '4.00', $this->ratings( $id )['average'] );
+	}
+
+	public function test_existing_rating_is_kept_for_blank_or_invalid_cells_without_reviews() {
+		$result = $this->import_attribute_row( array( 'Name' => 'Unreviewed movie', 'vote_average' => '6.1' ) );
+		$id     = $result['imported'][0];
+		foreach ( array( '', 'N/A', '11', '-1' ) as $value ) {
+			$this->import_vote_average( $id, $value );
+			$this->assertSame( '6.1', $this->ratings( $id )['average'], $value );
+		}
+	}
 }

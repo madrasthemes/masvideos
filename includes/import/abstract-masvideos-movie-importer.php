@@ -305,6 +305,11 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 				}
 			}
 
+			// A movie with approved local ratings keeps its calculated average.
+			if ( isset( $data['average_rating'] ) && ! empty( $data['id'] ) && $this->movie_has_local_ratings( $data['id'] ) ) {
+				unset( $data['average_rating'] );
+			}
+
 			// read_attributes() skips unavailable taxonomies. Restore them before loading a partial update.
 			if ( ! empty( $data['id'] ) && ! empty( $data['raw_attributes'] ) ) {
 				$stored = get_post_meta( $data['id'], '_movie_attributes', true );
@@ -745,6 +750,33 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 		}
 		$this->ensure_movie_taxonomy( masvideos_attribute_taxonomy_name_by_id( $attribute_id ) );
 		return $attribute_id;
+	}
+
+	/**
+	 * Whether a movie has approved local ratings.
+	 *
+	 * Uses the same reviews MasVideos_Comments::get_rating_counts_for_movie()
+	 * counts, not the stored average, which can legitimately be 0.
+	 *
+	 * @param int $movie_id Movie ID.
+	 * @return bool
+	 */
+	protected function movie_has_local_ratings( $movie_id ) {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Must read the current reviews, as the rating calculation does.
+		return (bool) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT 1 FROM {$wpdb->commentmeta}
+				INNER JOIN {$wpdb->comments} ON {$wpdb->commentmeta}.comment_id = {$wpdb->comments}.comment_ID
+				WHERE meta_key = 'rating'
+				AND comment_post_ID = %d
+				AND comment_approved = '1'
+				AND meta_value > 0
+				LIMIT 1",
+				$movie_id
+			)
+		);
 	}
 
 	/** Register only taxonomies backed by an existing movie attribute definition. */
