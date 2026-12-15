@@ -127,6 +127,7 @@ class MasVideos_Admin_Importers {
 		wp_register_script( 'masvideos-tv-show-import', MasVideos()->plugin_url() . '/assets/js/admin/masvideos-tv-show-import' . $suffix . '.js', array( 'jquery' ), MASVIDEOS_VERSION );
 		wp_register_script( 'masvideos-video-import', MasVideos()->plugin_url() . '/assets/js/admin/masvideos-video-import' . $suffix . '.js', array( 'jquery' ), MASVIDEOS_VERSION );
 		wp_register_script( 'masvideos-movie-import', MasVideos()->plugin_url() . '/assets/js/admin/masvideos-movie-import' . $suffix . '.js', array( 'jquery' ), MASVIDEOS_VERSION );
+		wp_register_script( 'masvideos-tmdb-import', MasVideos()->plugin_url() . '/assets/js/admin/masvideos-tmdb-import' . $suffix . '.js', array( 'jquery' ), MASVIDEOS_VERSION );
 	}
 
 	/**
