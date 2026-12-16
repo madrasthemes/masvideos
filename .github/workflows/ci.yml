@@ -8,6 +8,7 @@ name: CI
 #      (minimum) and 7.1.3 (current) — against a MariaDB service;
 #   2. WordPress.org Plugin Check, failing the build on any *error*
 #      (enforced by .github/scripts/plugin-check-gate.cjs).
+#   3. an in-place upgrade from the previous tagged version to the packaged checkout.
 #
 # This is a read-only, non-deploying workflow. Publishing to WordPress.org SVN
 # is handled separately by deploy-on-pushing-a-new-tag.yml, which only runs on a
@@ -177,3 +178,111 @@ jobs:
         # ERROR, on malformed or missing results, and on unexpected output.
         if: ${{ !cancelled() }}
         run: node .github/scripts/plugin-check-gate.cjs "$RUNNER_TEMP/plugin-check-results.txt"
+
+  upgrade:
+    name: Verify plugin upgrade
+    env:
+      WP_VERSION: "7.1.3"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: wordpress
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -ptest" --health-interval=5s --health-timeout=5s --health-retries=15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: wp-cli
+          extensions: mysqli
+
+      - name: Select the previous release and build the candidate ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          candidate=$(awk '/^[[:space:]]*\* Version:/ {print $3}' masvideos.php)
+          stable=$(awk '/^Stable tag:/ {print $3}' readme.txt)
+          if [[ ! "$candidate" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$candidate" != "$stable" ]]; then
+            echo "::error::Invalid plugin version ($candidate) or mismatched stable tag ($stable)"
+            exit 1
+          fi
+
+          # Test an actual version increase even after the candidate has been tagged.
+          # Only consider numeric release tags in this checkout's history.
+          previous=$(git tag --merged HEAD | php -r '
+            $best = "";
+            foreach (file("php://stdin", FILE_IGNORE_NEW_LINES) as $tag) {
+                if (preg_match("/^[0-9]+[.][0-9]+[.][0-9]+$/", $tag)
+                    && version_compare($tag, $argv[1], "<")
+                    && ($best === "" || version_compare($tag, $best, ">"))) {
+                    $best = $tag;
+                }
+            }
+            echo $best;
+          ' "$candidate")
+          if [[ -z "$previous" ]]; then
+            echo "::error::No earlier X.Y.Z release tag found for $candidate"
+            exit 1
+          fi
+          echo "Testing MAS Videos $previous -> $candidate"
+          echo "PREVIOUS=$previous" >> "$GITHUB_ENV"
+          echo "CANDIDATE=$candidate" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP"/{previous,package/masvideos,site}
+          git archive "refs/tags/$previous" | tar -x -C "$RUNNER_TEMP/previous"
+          rsync -a --exclude-from=.distignore ./ "$RUNNER_TEMP/package/masvideos/"
+          (cd "$RUNNER_TEMP/package" && zip -qr ../masvideos.zip masvideos)
+
+      - name: Install the previous release and create sample content
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/site"
+          wp core download --version="$WP_VERSION"
+          wp config create --dbname=wordpress --dbuser=root --dbpass=test --dbhost=127.0.0.1:3306
+          wp core install --url=http://example.test --title=QA --admin_user=qa \
+            --admin_password="$(openssl rand -hex 20)" --admin_email=qa@example.test --skip-email
+          rsync -a --exclude-from="$RUNNER_TEMP/previous/.distignore" \
+            "$RUNNER_TEMP/previous/" wp-content/plugins/masvideos/
+          wp plugin activate masvideos
+          test "$(wp plugin get masvideos --field=version)" = "$PREVIOUS"
+          test "$(wp option get masvideos_version)" = "$PREVIOUS"
+          test "$(wp option get masvideos_db_version)" = "$PREVIOUS"
+          for type in movie tv_show episode video person; do
+            wp post-type get "$type" --field=name
+            id=$(wp post create --post_type="$type" --post_title="Fixture $type" --post_status=publish --porcelain)
+            wp post meta update "$id" _qa_marker "$type"
+            echo "$id $type" >> "$RUNNER_TEMP/fixtures"
+          done
+
+      - name: Upgrade in place and verify the installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/site"
+          wp plugin install "$RUNNER_TEMP/masvideos.zip" --force
+          wp plugin is-active masvideos
+          test "$(wp plugin get masvideos --field=version)" = "$CANDIDATE"
+          test "$(wp option get masvideos_version)" = "$CANDIDATE"
+          test "$(wp option get masvideos_db_version)" = "$CANDIDATE"
+          while read -r id type; do
+            echo "Checking $type #$id"
+            wp post-type get "$type" --field=name
+            test "$(wp post get "$id" --field=post_type)" = "$type"
+            test "$(wp post get "$id" --field=post_status)" = publish
+            test "$(wp post get "$id" --field=post_title)" = "Fixture $type"
+            test "$(wp post meta get "$id" _qa_marker)" = "$type"
+          done < "$RUNNER_TEMP/fixtures"
+          wp option update masvideos_disable_movies yes
+          wp eval 'if (post_type_exists("movie") || !post_type_exists("video")) {exit(1);}'
+          wp option update masvideos_disable_movies no
+          wp eval 'if (!post_type_exists("movie")) {exit(1);}'
+          echo "Verified MAS Videos $PREVIOUS → $CANDIDATE on WordPress $WP_VERSION" >> "$GITHUB_STEP_SUMMARY"
