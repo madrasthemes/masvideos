@@ -23,6 +23,16 @@ assert(blocks.length && sources.length && styles.length, 'Missing frontend sourc
 assert(outputs.includes('assets/js/frontend/edit-video.min.js'));
 assert(outputs.includes('assets/css/masvideos.css'));
 
+// A deleted source must not leave a stale bundle that survives cleanup.
+// Only inspect Grunt-managed directories. Third-party subdirectories are inputs.
+const managed = [
+    ...['assets/js', 'assets/js/admin', 'assets/js/frontend'].flatMap(dir => files(dir, /\.min\.js$/)),
+    ...files('assets/js/blocks', /\.js$/),
+    ...files('assets/css', /\.css$/).filter(file => file !== 'assets/css/normalize.css')
+];
+assert.deepEqual(managed.filter(file => !outputs.includes(file)), [],
+    'Unexpected generated files. Remove stale outputs or update the build inventory.');
+
 if (process.argv[2] === '--clean') {
     assert.equal(process.env.GITHUB_ACTIONS, 'true', 'Cleanup requires a disposable CI checkout');
     for (const file of outputs) fs.rmSync(file, { force: true });
