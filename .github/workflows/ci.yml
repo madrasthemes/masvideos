@@ -302,6 +302,8 @@ jobs:
           cache: npm
       - name: Install locked build dependencies
         run: npm ci --no-audit --no-fund
+      - name: Test the asset baseline check
+        run: node --test tests/ci/asset-baseline.test.cjs
       - name: Verify ES5 syntax in shipped JavaScript
         run: |
           node --test tests/ci/check-es5.test.cjs
@@ -344,8 +346,6 @@ jobs:
           path: ${{ runner.temp }}/css-review/
           retention-days: 7
           if-no-files-found: ignore
-      - name: Report differences from shipped assets
-        run: |
-          # Existing generated files predate the current toolchain. Show drift for review.
-          git diff --stat -- assets/js assets/css | tee -a "$GITHUB_STEP_SUMMARY"
-          git ls-files --others --exclude-standard -- assets/js assets/css | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Require rebuilt assets to match the committed baseline
+        run: bash .github/scripts/check-asset-baseline.sh | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
