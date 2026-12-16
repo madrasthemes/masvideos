@@ -21,14 +21,15 @@ jobs:
       - name: Compare historical minifiers on public JS sources
         run: |
           set -euo pipefail
-          npm install --prefix "$RUNNER_TEMP/minifiers" --no-audit --no-fund --ignore-scripts --no-save old349@npm:uglify-js@3.4.9 old360@npm:uglify-js@3.6.0 terser@5.44.1
+          npm install --prefix "$RUNNER_TEMP/minifiers" --no-audit --no-fund --ignore-scripts --no-save old349@npm:uglify-js@3.4.9 old360@npm:uglify-js@3.6.0 terser@5.44.1 modern@npm:terser@5
           NODE_PATH="$RUNNER_TEMP/minifiers/node_modules" node <<'JS'
           const fs=require('fs');
           (async()=>{for(const name of ['admin/meta-boxes-movie','frontend/edit-video']){
             const s=fs.readFileSync('assets/js/'+name+'.js','utf8'),t=fs.readFileSync('assets/js/'+name+'.min.js','utf8');
-            for(const ie8 of [false,true]){
-              const r=await require('terser').minify(s,{ie8});
-              console.log('TERSER',name,ie8,r.code.length,t.length,r.code===t.trim())
+            for(const tool of ["modern","terser"]){
+              const r=await require(tool).minify(s,{});
+              const i=[...r.code].findIndex((c,i)=>t[i]!==c)
+              console.log('TERSER',name,tool,r.code.length,t.length,r.code===t.trim(),i,i<0?'':r.code.slice(i-15,i+30),i<0?'':t.slice(i-15,i+30))
             }
           }})()
           const tools=['old349','old360','uglify-js'].map(name=>[require(name+'/package.json').version, require(name)]);
@@ -50,6 +51,7 @@ jobs:
           set -euo pipefail
           for mode in current babelrc; do
             if [ "$mode" = babelrc ]; then
+              sed -i 's/"modules": false/"modules": "commonjs"/' .babelrc
               sed -i '/transform: /c\                transform: ["babelify"],' Gruntfile.js
             fi
             ./node_modules/.bin/grunt js
