@@ -18,29 +18,41 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - name: Compare two clean builds
+      - name: Compare historical minifiers on public JS sources
         run: |
           set -euo pipefail
-          for pass in 1 2; do
-            git restore -- assets/css assets/js
-            node .github/scripts/verify-frontend.cjs --clean
-            ./node_modules/.bin/grunt js css > "$RUNNER_TEMP/build-$pass.log" 2>&1 || { tail -40 "$RUNNER_TEMP/build-$pass.log"; exit 1; }
-            node .github/scripts/verify-frontend.cjs
-            git diff --name-only -- assets/css assets/js > "$RUNNER_TEMP/files-$pass"
-            xargs sha256sum < "$RUNNER_TEMP/files-$pass" > "$RUNNER_TEMP/hashes-$pass"
-          done
-          diff -u "$RUNNER_TEMP/hashes-1" "$RUNNER_TEMP/hashes-2"
-          wc -l "$RUNNER_TEMP/files-2"
-          git diff --exit-code -- package.json package-lock.json
-          git diff --stat -- assets/css assets/js
-          # Save only the public build outputs for offline comparison.
-          tar -czf "$RUNNER_TEMP/rebuilt.tar.gz" -T "$RUNNER_TEMP/files-2"
-          sha256sum "$RUNNER_TEMP/rebuilt.tar.gz"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rebuilt-assets
-          path: ${{ runner.temp }}/rebuilt.tar.gz
-          retention-days: 3
-      - name: Export compressed public asset comparison for review
+          npm install --prefix "$RUNNER_TEMP/minifiers" --no-audit --no-fund --ignore-scripts --no-save old349@npm:uglify-js@3.4.9 old360@npm:uglify-js@3.6.0
+          NODE_PATH="$RUNNER_TEMP/minifiers/node_modules" node <<'JS'
+          const fs=require('fs');
+          const tools=['old349','old360','uglify-js'].map(name=>[require(name+'/package.json').version, require(name)]);
+          for (const dir of ['admin','frontend','blocks']) {
+            const base='assets/js/'+dir+'/';
+            for(const file of fs.readdirSync(base).filter(x=>x.endsWith('.min.js'))) {
+              const src=fs.readFileSync(base+file.replace('.min.js','.js'),'utf8');
+              const target=fs.readFileSync(base+file,'utf8');
+              const versions=tools.filter(([v,u])=>{
+                const r=u.minify(src,{ie8:true,output:{comments:/@license|@preserve|^!/},parse:{strict:false}});
+                return !r.error && r.code===target;
+              }).map(([v])=>v);
+              console.log('MATCH',file,versions.join(',')||'unmatched')
+            }
+          }
+          JS
+      - name: Check JS syntax with each Babel configuration
         run: |
-          base64 -w 4000 "$RUNNER_TEMP/rebuilt.tar.gz" | sed 's/^/ASSET158 /'
+          set -euo pipefail
+          for mode in current babelrc; do
+            if [ "$mode" = babelrc ]; then
+              sed -i '/transform: /c\                transform: ["babelify"],' Gruntfile.js
+            fi
+            ./node_modules/.bin/grunt js
+            node <<'JS'
+            const fs=require('fs'), acorn=require('acorn');
+            for (const file of fs.readdirSync('assets/js/blocks').filter(f=>f.endsWith('.js'))) {
+              const src=fs.readFileSync('assets/js/blocks/'+file,'utf8');
+              for(const v of [5,2015,2016,2017,2018,2019,2020,2021,2022]) {
+                try {acorn.parse(src,{ecmaVersion:v}); console.log('SYNTAX',file,v,src.length); break} catch {}
+              }
+            }
+            JS
+          done
