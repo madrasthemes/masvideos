@@ -308,8 +308,19 @@ jobs:
           node .github/scripts/check-es5.cjs
       - name: Test the checked-in video editor scripts
         run: |
-          npm install --prefix tests/js --no-save --no-package-lock --ignore-scripts --no-audit --no-fund jquery@3.7.1 jsdom@29.1.1
+          npm install --prefix tests/js --no-save --no-package-lock --ignore-scripts --no-audit --no-fund jquery@3.7.1 jsdom@29.1.1 playwright-core@1.58.2
           node --test tests/js/*.test.cjs
+      - name: Get the 1.3.7 CSS reference for browser comparisons
+        uses: actions/checkout@v4
+        with:
+          ref: 69d9b764ec8148dc251214501c6398a3b8b6476d
+          path: tests/js/release
+          sparse-checkout: assets/css
+          persist-credentials: false
+      - name: Check shipped CSS in Chrome
+        run: |
+          mkdir -p "$RUNNER_TEMP/css-review"
+          node tests/js/playlist-styles.cjs
       - name: Remove generated outputs from the runner
         run: node .github/scripts/verify-frontend.cjs --clean
       - name: Build JavaScript
@@ -323,6 +334,16 @@ jobs:
           node .github/scripts/verify-frontend.cjs
           node --test tests/js/*.test.cjs
           git diff --exit-code -- package.json package-lock.json
+      - name: Check rebuilt CSS in Chrome
+        run: node tests/js/playlist-styles.cjs
+      - name: Retain browser comparisons
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playlist-css-review
+          path: ${{ runner.temp }}/css-review/
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Report differences from shipped assets
         run: |
           # Existing generated files predate the current toolchain. Show drift for review.
