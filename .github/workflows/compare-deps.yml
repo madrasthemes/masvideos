@@ -1,0 +1,53 @@
+name: Compare Phase 2 npm outputs
+on:
+  push:
+    branches: [qa/phase-2-dependency-comparison]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e8f7df2c81011325c0548bf0d9c2b2d8a4cf71ff
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Compare npm audit summaries
+        run: |
+          set -euo pipefail
+          for ref in HEAD~2 HEAD; do
+            dir=$(mktemp -d)
+            git archive "$ref" package.json package-lock.json | tar -x -C "$dir"
+            ( cd "$dir"
+              npm audit --json > report.json || true
+              node -e 'const a=require("./report.json"); console.log("AUDIT",a.metadata?.vulnerabilities, Object.keys(a.vulnerabilities || {}).sort().join(","))'
+            )
+          done
+      - name: Verify repeat builds and export changed assets
+        run: |
+          set -euo pipefail
+          echo "TREE $(git rev-parse HEAD^{tree})"
+          npm ci --no-audit --no-fund
+          for pass in 1 2; do
+            git restore -- assets/css assets/js
+            node .github/scripts/verify-frontend.cjs --clean
+            ./node_modules/.bin/grunt js css > "$RUNNER_TEMP/build-$pass.log" 2>&1 || { tail -40 "$RUNNER_TEMP/build-$pass.log"; exit 1; }
+            node .github/scripts/check-es5.cjs
+            node .github/scripts/verify-frontend.cjs
+            find assets/css assets/js -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/hashes-$pass"
+          done
+          diff -u "$RUNNER_TEMP/hashes-1" "$RUNNER_TEMP/hashes-2"
+          git diff --exit-code -- package.json package-lock.json
+          git diff --stat -- assets
+          test -z "$(git ls-files --others -- assets/)"
+          git diff --name-only -- assets > "$RUNNER_TEMP/files"
+          while read -r file; do echo "BLOB $(git hash-object "$file") $file"; done < "$RUNNER_TEMP/files"
+          tar czf "$RUNNER_TEMP/assets.tar.gz" -T "$RUNNER_TEMP/files"
+          sha256sum "$RUNNER_TEMP/assets.tar.gz"
+          base64 -w 4000 "$RUNNER_TEMP/assets.tar.gz" | sed 's/^/PHASETWO /'
