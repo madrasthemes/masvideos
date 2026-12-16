@@ -59,12 +59,23 @@ async function run() {
                         const plugin = page.locator('#plugin');
                         // Twenty Nineteen and Twenty Twenty animate the hover background for 150ms.
                         // Compare resting states, never two different frames of a transition.
+                        // Compare each region in isolation. An overflowing unstyled menu can
+                        // move the RTL scroll origin even though no host rule matched.
+                        await plugin.evaluate(el => { el.hidden = true; });
+                        await page.mouse.move(1, 1);
                         const reference = await host.screenshot({ animations: 'disabled' });
                         await page.addStyleTag({ path: path.join(root,'assets/css',file) });
                         if (label === 'candidate') {
-                            assert(reference.equals(await host.screenshot({ animations: 'disabled' })), key + ' changed host controls');
+                            const actual = await host.screenshot({ animations: 'disabled' });
+                            if (!reference.equals(actual)) {
+                                const dest = path.join(process.env.RUNNER_TEMP, 'css-review', key);
+                                fs.writeFileSync(dest + '-host.png', reference);
+                                fs.writeFileSync(dest + '-host-with-css.png', actual);
+                                throw new Error(key + ' changed host controls');
+                            }
                         }
                         await host.evaluate(el => { el.hidden = true; });
+                        await plugin.evaluate(el => { el.hidden = false; });
                         const menus = page.locator('#playlists .dropdown-menu');
                         const toggles = page.locator('#playlists .dropdown-toggle');
                         for (let i=0; i<controls.length; i++) {
