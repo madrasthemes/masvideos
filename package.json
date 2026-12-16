@@ -13,6 +13,7 @@
     "@babel/core": "^7.5.4",
     "@babel/plugin-transform-react-jsx": "^7.3.0",
     "@babel/preset-env": "^7.5.4",
+    "acorn": "7.4.1",
     "autoprefixer": "^10.4.22",
     "babelify": "^10.0.0",
     "bootstrap": "^4.3.1",

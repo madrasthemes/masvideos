@@ -43,7 +43,8 @@ module.exports = function( grunt ) {
         browserify: {
             options: {
                 browserifyOptions: { debug: true },
-                transform: [["babelify", { "presets": ["@babel/preset-env"] }]],
+                // Keep presets and browser targets in .babelrc.
+                transform: ['babelify'],
                 watch: false,
                 keepAlive: false,
             },
