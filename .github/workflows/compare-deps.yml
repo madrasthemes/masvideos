@@ -35,6 +35,6 @@ jobs:
               for(const [name,v] of Object.entries(a.vulnerabilities)){
                 console.log('REPORT',name,v.severity,v.via.map(d=>typeof d==='string'?d:d.source).join(','));
               }
-              JS
+          JS
             )
           done
