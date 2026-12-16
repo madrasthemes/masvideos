@@ -78,6 +78,27 @@ class MasVideos_Customizer {
             )
         );
 
+        $wp_customize->add_setting(
+            'masvideos_omdb_api',
+            array(
+                'default'              => '',
+                'type'                 => 'option',
+                'capability'           => 'manage_masvideos',
+                'sanitize_callback'    => 'sanitize_text_field',
+            )
+        );
+
+        $wp_customize->add_control(
+            'masvideos_omdb_api',
+            array(
+                'label'       => esc_html__( 'OMDb API Key', 'masvideos' ),
+                'description' => esc_html__( 'Add OMDb API Key to integrate with OMDb (IMDb).', 'masvideos' ),
+                'section'     => 'masvideos_general',
+                'settings'    => 'masvideos_omdb_api',
+                'type'        => 'text',
+            )
+        );
+
         $disable_post_types = array(
             'masvideos_disable_movies'   => array(
                 'label'       => esc_html__( 'Disable Movies', 'masvideos' ),
