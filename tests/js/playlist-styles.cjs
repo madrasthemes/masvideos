@@ -45,19 +45,20 @@ async function run() {
         for (const width of [390, 1280]) {
             await page.setViewportSize({ width, height: 800 });
             for (const dir of ['ltr', 'rtl']) {
-                await page.goto('about:blank');
-                await page.setContent('<html dir="' + dir + '"><body>' + fixture + '</body></html>');
-                for (const file of [require.resolve('jquery'), ...['popper','bootstrap-util','bootstrap-dropdown']
-                    .map(name => 'assets/js/frontend/' + name + '.min.js')]) {
-                    await page.addScriptTag({ path: file });
-                }
-                const host = page.locator('#host');
-                const plugin = page.locator('#plugin');
-                const reference = await host.screenshot();
                 for (const sheet of ['masvideos', 'twenty-nineteen', 'twenty-twenty']) {
                     const file = sheet + (dir === 'rtl' ? '-rtl' : '') + '.css';
                     const key = [sheet,dir,width].join('-');
                     for (const [label,root] of [['release','tests/js/release'],['candidate','.']]) {
+                        await page.goto('about:blank');
+                        await page.setContent('<html dir="' + dir + '"><body>' + fixture + '</body></html>');
+                        for (const file of [require.resolve('jquery'), ...['popper','bootstrap-util','bootstrap-dropdown']
+                            .map(name => 'assets/js/frontend/' + name + '.min.js')]) {
+                            await page.addScriptTag({ path: file });
+                        }
+                        const host = page.locator('#host');
+                        const plugin = page.locator('#plugin');
+
+                        const reference = await host.screenshot();
                         const style = await page.addStyleTag({ path: path.join(root,'assets/css',file) });
                         if (label === 'candidate') {
                             assert(reference.equals(await host.screenshot()), key + ' changed host controls');
@@ -77,7 +78,12 @@ async function run() {
                                 const dest = path.join(process.env.RUNNER_TEMP, 'css-review', key + '-' + label + '.png');
                                 fs.writeFileSync(dest, png);
                                 if (label === 'candidate') {
-                                    assert(png.equals(fs.readFileSync(dest.replace('-candidate.png','-release.png'))),
+                                    const baseline = fs.readFileSync(dest.replace('-candidate.png','-release.png'));
+                                    if (!png.equals(baseline)) {
+                                        console.error('Reference PNG', baseline.toString('base64'));
+                                        console.error('Candidate PNG', png.toString('base64'));
+                                    }
+                                    assert(png.equals(baseline),
                                         key + ' grid or playlist appearance changed');
                                 }
                             }
