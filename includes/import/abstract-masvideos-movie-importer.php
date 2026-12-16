@@ -305,6 +305,11 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 				}
 			}
 
+			// A movie with approved local ratings keeps its calculated average.
+			if ( isset( $data['average_rating'] ) && ! empty( $data['id'] ) && $this->movie_has_local_ratings( $data['id'] ) ) {
+				unset( $data['average_rating'] );
+			}
+
 			// read_attributes() skips unavailable taxonomies. Restore them before loading a partial update.
 			if ( ! empty( $data['id'] ) && ! empty( $data['raw_attributes'] ) ) {
 				$stored = get_post_meta( $data['id'], '_movie_attributes', true );
@@ -346,21 +351,43 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 
 			$object = apply_filters( 'masvideos_movie_import_pre_insert_movie_object', $object, $data );
 
-			// Only turn attribute write failures into row errors for this import.
-			$attribute_error = null;
-			$on_error        = static function ( $error, $movie ) use ( &$attribute_error, $object ) {
-				if ( $movie === $object ) {
-					$attribute_error = $error;
+			// The filter may return another movie: use the final object's identity from here on.
+			$existing_id = absint( $object->get_id() );
+			$stored      = $existing_id ? get_post_status( $existing_id ) : false;
+			$updating    = $stored && 'importing' !== $stored;
+
+			// Validate the final object, so an invalid row writes nothing.
+			if ( ! $updating || array_key_exists( 'attributes', $object->get_changes() ) ) {
+				$valid = masvideos_validate_movie_attributes( $object->get_attributes() );
+				if ( is_wp_error( $valid ) ) {
+					$valid->add_data( array( 'status' => 400 ) );
+					return $valid;
 				}
-			};
-			add_action( 'masvideos_movie_attribute_error', $on_error, 10, 2 );
-			try {
-				$object->save();
-			} finally {
-				remove_action( 'masvideos_movie_attribute_error', $on_error );
 			}
+
+			$attribute_error = masvideos_save_movie_and_get_attribute_error( $object );
 			if ( $attribute_error ) {
-				return $attribute_error;
+				// The data store kept the previous attributes; say what was written.
+				$saved_id = absint( $object->get_id() );
+				if ( ! $existing_id && $saved_id ) {
+					// This save created the movie: do not leave it half imported.
+					wp_delete_post( $saved_id, true );
+					if ( get_post( $saved_id ) ) {
+						/* translators: 1: movie ID, 2: error message */
+						$message = sprintf( __( 'The movie was not imported, and the incomplete movie #%1$d could not be removed: %2$s', 'masvideos' ), $saved_id, $attribute_error->get_error_message() );
+					} else {
+						/* translators: %s: error message */
+						$message = sprintf( __( 'The movie was not imported: %s', 'masvideos' ), $attribute_error->get_error_message() );
+					}
+				} elseif ( $updating ) {
+					/* translators: 1: movie ID, 2: error message */
+					$message = sprintf( __( 'Movie #%1$d was updated, but its attributes were not changed: %2$s', 'masvideos' ), $saved_id, $attribute_error->get_error_message() );
+				} else {
+					// A movie that existed before this row (e.g. an "importing" placeholder) is never deleted.
+					/* translators: 1: movie ID, 2: error message */
+					$message = sprintf( __( 'Movie #%1$d was saved, but its attributes were not changed: %2$s', 'masvideos' ), $saved_id, $attribute_error->get_error_message() );
+				}
+				return new WP_Error( $attribute_error->get_error_code(), $message, array( 'status' => 500 ) );
 			}
 
 			$this->attach_images_to_movie( $object );
@@ -574,7 +601,7 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 					$terms = $item->get_terms();
 					if ( ! is_array( $terms ) || count( $terms ) !== count( $item->get_options() ) ) {
 						/* translators: %s: movie attribute name */
-						throw new Exception( sprintf( __( 'Could not resolve all terms for "%s".', 'masvideos' ), $name ), 400 );
+						throw new Exception( esc_html( sprintf( __( 'Could not resolve all terms for "%s".', 'masvideos' ), $name ) ), 400 );
 					}
 					$item->set_options( wp_list_pluck( $terms, 'term_id' ) );
 				}
@@ -734,10 +761,37 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 		}
 
 		if ( ! $attribute_id ) {
-			throw new Exception( __( 'Could not create the movie attribute.', 'masvideos' ), 400 );
+			throw new Exception( esc_html__( 'Could not create the movie attribute.', 'masvideos' ), 400 );
 		}
 		$this->ensure_movie_taxonomy( masvideos_attribute_taxonomy_name_by_id( $attribute_id ) );
 		return $attribute_id;
+	}
+
+	/**
+	 * Whether a movie has approved local ratings.
+	 *
+	 * Uses the same reviews MasVideos_Comments::get_rating_counts_for_movie()
+	 * counts, not the stored average, which can legitimately be 0.
+	 *
+	 * @param int $movie_id Movie ID.
+	 * @return bool
+	 */
+	protected function movie_has_local_ratings( $movie_id ) {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Must read the current reviews, as the rating calculation does.
+		return (bool) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT 1 FROM {$wpdb->commentmeta}
+				INNER JOIN {$wpdb->comments} ON {$wpdb->commentmeta}.comment_id = {$wpdb->comments}.comment_ID
+				WHERE meta_key = 'rating'
+				AND comment_post_ID = %d
+				AND comment_approved = '1'
+				AND meta_value > 0
+				LIMIT 1",
+				$movie_id
+			)
+		);
 	}
 
 	/** Register only taxonomies backed by an existing movie attribute definition. */
@@ -752,7 +806,7 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 			}
 		}
 		if ( ! $definition || ! $taxonomy || strlen( $taxonomy ) > 32 ) {
-			throw new Exception( __( 'Invalid movie attribute taxonomy.', 'masvideos' ), 400 );
+			throw new Exception( esc_html__( 'Invalid movie attribute taxonomy.', 'masvideos' ), 400 );
 		}
 
 		if ( ! taxonomy_exists( $taxonomy ) ) {
@@ -775,7 +829,7 @@ abstract class MasVideos_Movie_Importer implements MasVideos_Importer_Interface 
 			}
 		}
 		if ( ! is_object_in_taxonomy( 'movie', $taxonomy ) ) {
-			throw new Exception( __( 'The attribute taxonomy is not registered for movies.', 'masvideos' ), 400 );
+			throw new Exception( esc_html__( 'The attribute taxonomy is not registered for movies.', 'masvideos' ), 400 );
 		}
 
 		$masvideos_attributes['movie'][ $taxonomy ] = $definition;

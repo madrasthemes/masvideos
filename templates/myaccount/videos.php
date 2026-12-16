@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 do_action( 'masvideos_before_account_videos', $has_videos );
-$can_upload = current_user_can( apply_filters( 'masvideos_frontend_create_video_capability', 'edit_videos' ) );
+$masvideos_can_upload = current_user_can( apply_filters( 'masvideos_frontend_create_video_capability', 'edit_videos' ) );
 ?>
 
 <?php if ( $has_videos ) : ?>
@@ -51,9 +51,9 @@ $can_upload = current_user_can( apply_filters( 'masvideos_frontend_create_video_
                                 </a>
 
                             <?php elseif ( 'video-date' === $column_id ) : ?>
-                                <?php $created = $video->get_date_created(); ?>
-                                <?php if ( $created ) : ?>
-                                    <time datetime="<?php echo esc_attr( $created->date( 'c' ) ); ?>"><?php echo esc_html( masvideos_format_datetime( $created ) ); ?></time>
+                                <?php $masvideos_created = $video->get_date_created(); ?>
+                                <?php if ( $masvideos_created ) : ?>
+                                    <time datetime="<?php echo esc_attr( $masvideos_created->date( 'c' ) ); ?>"><?php echo esc_html( masvideos_format_datetime( $masvideos_created ) ); ?></time>
                                 <?php else : ?>
                                     &mdash;
                                 <?php endif; ?>
@@ -93,7 +93,7 @@ $can_upload = current_user_can( apply_filters( 'masvideos_frontend_create_video_
         </div>
     <?php endif; ?>
 
-    <?php if ( $can_upload ) : ?>
+    <?php if ( $masvideos_can_upload ) : ?>
         <p class="masvideos-account-upload-video">
             <a class="masvideos-Button button" href="<?php echo esc_url( apply_filters( 'masvideos_account_videos_upload_redirect', masvideos_get_page_permalink( 'upload_video' ) ) ); ?>">
                 <?php esc_html_e( 'Upload videos', 'masvideos' ); ?>
@@ -103,7 +103,7 @@ $can_upload = current_user_can( apply_filters( 'masvideos_frontend_create_video_
 
 <?php else : ?>
     <div class="masvideos-message masvideos-message--info masvideos-Message masvideos-Message--info masvideos-info">
-        <?php if ( $can_upload ) : ?>
+        <?php if ( $masvideos_can_upload ) : ?>
             <a class="masvideos-Button button" href="<?php echo esc_url( apply_filters( 'masvideos_account_videos_upload_redirect', masvideos_get_page_permalink( 'upload_video' ) ) ); ?>">
                 <?php esc_html_e( 'Upload videos', 'masvideos' ); ?>
             </a>

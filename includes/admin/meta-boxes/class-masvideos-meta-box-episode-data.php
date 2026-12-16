@@ -261,7 +261,7 @@ class MasVideos_Meta_Box_Episode_Data {
         $classname    = MasVideos_Episode_Factory::get_episode_classname( $post_id );
         $episode      = new $classname( $post_id );
         $attributes   = self::prepare_attributes();
-        $sources      = self::get_submitted_sources( $_POST );
+        $sources      = self::get_submitted_sources( $_POST ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified in MasVideos_Admin_Meta_Boxes::save_meta_boxes().
 
         $errors = $episode->set_props(
             array(

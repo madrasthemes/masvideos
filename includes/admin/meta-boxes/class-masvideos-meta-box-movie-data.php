@@ -368,6 +368,10 @@ class MasVideos_Meta_Box_Movie_Data {
          */
         do_action( 'masvideos_admin_process_movie_object', $movie );
 
-        $movie->save();
+        $attribute_error = masvideos_save_movie_and_get_attribute_error( $movie );
+        if ( $attribute_error ) {
+            /* translators: %s: error message */
+            MasVideos_Admin_Meta_Boxes::add_error( esc_html( sprintf( __( 'The movie attributes were not changed: %s', 'masvideos' ), $attribute_error->get_error_message() ) ) );
+        }
     }
 }

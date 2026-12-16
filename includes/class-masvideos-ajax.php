@@ -1442,7 +1442,11 @@ class MasVideos_AJAX {
             $movie        = new $classname( $movie_id );
 
             $movie->set_attributes( $attributes );
-            $movie->save();
+            $attribute_error = masvideos_save_movie_and_get_attribute_error( $movie );
+            if ( $attribute_error ) {
+                /* translators: %s: error message */
+                wp_send_json_error( array( 'error' => sprintf( __( 'The movie attributes were not changed: %s', 'masvideos' ), $attribute_error->get_error_message() ) ) );
+            }
 
             $response = array();
 

@@ -339,4 +339,89 @@ class MasVideos_Test_Edit_Video extends MasVideos_Unit_Test_Case {
 		$this->assertTrue( wp_style_is( 'select2' ) );
 		$this->assertContains( 'jquery-ui-sortable', wp_scripts()->registered['masvideos-edit-video']->deps );
 	}
+
+	/**
+	 * Video owned by a contributor with a stored attachment and method.
+	 *
+	 * @return int Video ID.
+	 */
+	private function make_video_with_method( $method = 'video_file', $attachment = '123' ) {
+		$owner = $this->make_user( 'contributor' );
+		wp_set_current_user( $owner );
+		$id = $this->make_video( $owner, 'draft' );
+		update_post_meta( $id, '_video_attachment_id', $attachment );
+		update_post_meta( $id, '_video_choice', $method );
+		return $id;
+	}
+
+	/** F6: a form without the attachment and method fields keeps both. */
+	public function test_omitted_attachment_and_method_are_preserved() {
+		$id = $this->make_video_with_method( 'video_file', '123' );
+
+		$this->assertNotNull( $this->attempt_edit( array( 'id' => $id, 'title' => 'Renamed' ) ) );
+
+		$this->assertSame( 'Renamed', get_post( $id )->post_title );
+		$this->assertSame( '123', get_post_meta( $id, '_video_attachment_id', true ) );
+		$this->assertSame( 'video_file', get_post_meta( $id, '_video_choice', true ) );
+	}
+
+	/** F6: explicitly submitted empty values still remove the attachment and method. */
+	public function test_explicit_empty_values_clear_attachment_and_method() {
+		$id = $this->make_video_with_method( 'video_file', '123' );
+
+		$this->assertNotNull( $this->attempt_edit( array( 'id' => $id, 'video_attachment_id' => '', 'video_choice' => 'video_url', 'video_url_link' => 'https://example.org/a.mp4' ) ) );
+		$this->assertSame( 0, absint( get_post_meta( $id, '_video_attachment_id', true ) ) );
+		$this->assertSame( 'video_url', get_post_meta( $id, '_video_choice', true ) );
+
+		$this->assertNotNull( $this->attempt_edit( array( 'id' => $id, 'video_choice' => '' ) ) );
+		$this->assertSame( '', get_post_meta( $id, '_video_choice', true ) );
+	}
+
+	/** F6: switching to URL or embed from a form without an attachment field keeps the attachment. */
+	public function test_method_switching_without_attachment_field_keeps_attachment() {
+		$id = $this->make_video_with_method( 'video_file', '123' );
+
+		$this->assertNotNull( $this->attempt_edit( array( 'id' => $id, 'video_choice' => 'video_url', 'video_url_link' => 'https://example.org/a.mp4' ) ) );
+		$this->assertSame( 'video_url', get_post_meta( $id, '_video_choice', true ) );
+		$this->assertSame( 'https://example.org/a.mp4', get_post_meta( $id, '_video_url_link', true ) );
+		$this->assertSame( '123', get_post_meta( $id, '_video_attachment_id', true ) );
+
+		$this->assertNotNull( $this->attempt_edit( array( 'id' => $id, 'video_choice' => 'video_embed', 'video_embed_content' => '<iframe src="https://www.youtube.com/embed/abc"></iframe>' ) ) );
+		$this->assertSame( 'video_embed', get_post_meta( $id, '_video_choice', true ) );
+		$this->assertSame( '123', get_post_meta( $id, '_video_attachment_id', true ) );
+
+		// Back to the file method, still without an attachment field.
+		$this->assertNotNull( $this->attempt_edit( array( 'id' => $id, 'video_choice' => 'video_file' ) ) );
+		$this->assertSame( 'video_file', get_post_meta( $id, '_video_choice', true ) );
+		$this->assertSame( '123', get_post_meta( $id, '_video_attachment_id', true ) );
+	}
+
+	/** F6: an older attachment-only form (no method field) selects the file method and keeps the new attachment. */
+	public function test_attachment_only_form_selects_file_method() {
+		$id = $this->make_video_with_method( 'video_embed', '' );
+
+		$this->assertNotNull( $this->attempt_edit( array( 'id' => $id, 'video_attachment_id' => '456' ) ) );
+		$this->assertSame( '456', get_post_meta( $id, '_video_attachment_id', true ) );
+		$this->assertSame( 'video_file', get_post_meta( $id, '_video_choice', true ) );
+	}
+
+	/** F6: a normal full edit replaces both values. */
+	public function test_full_edit_replaces_attachment_and_method() {
+		$id = $this->make_video_with_method( 'video_url', '123' );
+
+		$this->assertNotNull( $this->attempt_edit( array( 'id' => $id, 'video_choice' => 'video_file', 'video_attachment_id' => '789' ) ) );
+		$this->assertSame( '789', get_post_meta( $id, '_video_attachment_id', true ) );
+		$this->assertSame( 'video_file', get_post_meta( $id, '_video_choice', true ) );
+	}
+
+	/** F6: creating a video from a form without these fields still works. */
+	public function test_new_video_without_attachment_or_method_fields() {
+		$owner = $this->make_user( 'contributor' );
+		wp_set_current_user( $owner );
+
+		$this->assertNotNull( $this->attempt_edit( array( 'id' => 0, 'title' => 'No method' ) ) );
+		$video = $this->latest_video_of( $owner );
+		$this->assertInstanceOf( 'WP_Post', $video );
+		$this->assertSame( 0, absint( get_post_meta( $video->ID, '_video_attachment_id', true ) ) );
+	}
 }

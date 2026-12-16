@@ -31,11 +31,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 ?></p>
 
 <?php
-$links = array_intersect_key(
+$masvideos_links = array_intersect_key(
     masvideos_get_account_menu_items(),
     array_flip( array( 'videos', 'movie-playlists', 'video-playlists', 'tv-show-playlists' ) )
 );
-if ( 4 === count( $links ) ) : ?>
+if ( 4 === count( $masvideos_links ) ) : ?>
 <p><?php
     printf(
         /* translators: 1: recently added videos URL, 2: movie playlists URL, 3: video playlists URL, 4: tv show playlists URL */
@@ -46,10 +46,10 @@ if ( 4 === count( $links ) ) : ?>
         esc_url( masvideos_get_endpoint_url( 'tv-show-playlists' ) )
     );
 ?></p>
-<?php elseif ( $links ) : ?>
+<?php elseif ( $masvideos_links ) : ?>
     <ul class="masvideos-dashboard-links">
-        <?php foreach ( $links as $endpoint => $label ) : ?>
-            <li><a href="<?php echo esc_url( masvideos_get_endpoint_url( $endpoint ) ); ?>"><?php echo esc_html( $label ); ?></a></li>
+        <?php foreach ( $masvideos_links as $masvideos_endpoint => $masvideos_label ) : ?>
+            <li><a href="<?php echo esc_url( masvideos_get_endpoint_url( $masvideos_endpoint ) ); ?>"><?php echo esc_html( $masvideos_label ); ?></a></li>
         <?php endforeach; ?>
     </ul>
 <?php endif; ?>

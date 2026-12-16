@@ -1,0 +1,2 @@
+# Unmodified CI artifacts: keep them byte-for-byte.
+* -whitespace -text
