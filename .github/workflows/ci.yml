@@ -302,6 +302,10 @@ jobs:
           cache: npm
       - name: Install locked build dependencies
         run: npm ci --no-audit --no-fund
+      - name: Verify ES5 syntax in shipped JavaScript
+        run: |
+          node --test tests/ci/check-es5.test.cjs
+          node .github/scripts/check-es5.cjs
       - name: Test the checked-in video editor scripts
         run: |
           npm install --prefix tests/js --no-save --no-package-lock --ignore-scripts --no-audit --no-fund jquery@3.7.1 jsdom@29.1.1
@@ -310,6 +314,8 @@ jobs:
         run: node .github/scripts/verify-frontend.cjs --clean
       - name: Build JavaScript
         run: ./node_modules/.bin/grunt js
+      - name: Verify ES5 syntax after rebuilding JavaScript
+        run: node .github/scripts/check-es5.cjs
       - name: Build CSS and RTL styles
         run: ./node_modules/.bin/grunt css
       - name: Validate regenerated assets and rerun editor tests
