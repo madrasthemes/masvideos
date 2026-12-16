@@ -320,7 +320,7 @@ jobs:
       - name: Check shipped CSS in Chrome
         run: |
           mkdir -p "$RUNNER_TEMP/css-review"
-          node tests/js/playlist-styles.cjs
+          node tests/js/playlist-styles.cjs shipped
       - name: Remove generated outputs from the runner
         run: node .github/scripts/verify-frontend.cjs --clean
       - name: Build JavaScript
@@ -335,7 +335,7 @@ jobs:
           node --test tests/js/*.test.cjs
           git diff --exit-code -- package.json package-lock.json
       - name: Check rebuilt CSS in Chrome
-        run: node tests/js/playlist-styles.cjs
+        run: node tests/js/playlist-styles.cjs rebuilt
       - name: Retain browser comparisons
         if: always()
         uses: actions/upload-artifact@v4
