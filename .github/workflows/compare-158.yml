@@ -1,0 +1,46 @@
+name: Inspect frontend differences after 158
+on:
+  push:
+    branches: [qa/frontend-drift-158]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5ba51b8ef3aa3c233177469cd63816f98e080df9
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Compare two clean builds
+        run: |
+          set -euo pipefail
+          for pass in 1 2; do
+            git restore -- assets/css assets/js
+            node .github/scripts/verify-frontend.cjs --clean
+            ./node_modules/.bin/grunt js css > "$RUNNER_TEMP/build-$pass.log" 2>&1 || { tail -40 "$RUNNER_TEMP/build-$pass.log"; exit 1; }
+            node .github/scripts/verify-frontend.cjs
+            git diff --name-only -- assets/css assets/js > "$RUNNER_TEMP/files-$pass"
+            xargs sha256sum < "$RUNNER_TEMP/files-$pass" > "$RUNNER_TEMP/hashes-$pass"
+          done
+          diff -u "$RUNNER_TEMP/hashes-1" "$RUNNER_TEMP/hashes-2"
+          wc -l "$RUNNER_TEMP/files-2"
+          git diff --exit-code -- package.json package-lock.json
+          git diff --stat -- assets/css assets/js
+          # Save only the public build outputs for offline comparison.
+          tar -czf "$RUNNER_TEMP/rebuilt.tar.gz" -T "$RUNNER_TEMP/files-2"
+          sha256sum "$RUNNER_TEMP/rebuilt.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rebuilt-assets
+          path: ${{ runner.temp }}/rebuilt.tar.gz
+          retention-days: 3
+      - name: Export compressed public asset comparison for review
+        run: |
+          base64 -w 4000 "$RUNNER_TEMP/rebuilt.tar.gz" | sed 's/^/ASSET158 /'
