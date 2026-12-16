@@ -57,11 +57,12 @@ async function run() {
                         }
                         const host = page.locator('#host');
                         const plugin = page.locator('#plugin');
-
-                        const reference = await host.screenshot();
-                        const style = await page.addStyleTag({ path: path.join(root,'assets/css',file) });
+                        // Twenty Nineteen and Twenty Twenty animate the hover background for 150ms.
+                        // Compare resting states, never two different frames of a transition.
+                        const reference = await host.screenshot({ animations: 'disabled' });
+                        await page.addStyleTag({ path: path.join(root,'assets/css',file) });
                         if (label === 'candidate') {
-                            assert(reference.equals(await host.screenshot()), key + ' changed host controls');
+                            assert(reference.equals(await host.screenshot({ animations: 'disabled' })), key + ' changed host controls');
                         }
                         await host.evaluate(el => { el.hidden = true; });
                         const menus = page.locator('#playlists .dropdown-menu');
@@ -74,15 +75,11 @@ async function run() {
                             await page.mouse.move(1, 1);
                             await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
                             if (i === 0) {
-                                const png = await plugin.screenshot();
-                                const dest = path.join(process.env.RUNNER_TEMP, 'css-review', key + '-' + label + '.png');
+                                const png = await plugin.screenshot({ animations: 'disabled' });
+                                const dest = path.join(process.env.RUNNER_TEMP, 'css-review', process.argv[2] + '-' + key + '-' + label + '.png');
                                 fs.writeFileSync(dest, png);
                                 if (label === 'candidate') {
                                     const baseline = fs.readFileSync(dest.replace('-candidate.png','-release.png'));
-                                    if (!png.equals(baseline)) {
-                                        console.error('Reference PNG', baseline.toString('base64'));
-                                        console.error('Candidate PNG', png.toString('base64'));
-                                    }
                                     assert(png.equals(baseline),
                                         key + ' grid or playlist appearance changed');
                                 }
@@ -90,8 +87,6 @@ async function run() {
                             await toggles.nth(i).click();
                             assert(!await menu.isVisible(), key + ' menu failed to close');
                         }
-                        await host.evaluate(el => { el.hidden = false; });
-                        await style.evaluate(el => el.remove());
                     }
                     console.log('PASS', key);
                 }
