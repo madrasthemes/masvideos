@@ -9,6 +9,7 @@ name: CI
 #   2. WordPress.org Plugin Check, failing the build on any *error*
 #      (enforced by .github/scripts/plugin-check-gate.cjs).
 #   3. an in-place upgrade from the previous tagged version to the packaged checkout.
+#   4. clean frontend builds, asset validation and JavaScript regression tests.
 #
 # This is a read-only, non-deploying workflow. Publishing to WordPress.org SVN
 # is handled separately by deploy-on-pushing-a-new-tag.yml, which only runs on a
@@ -286,3 +287,38 @@ jobs:
           wp option update masvideos_disable_movies no
           wp eval 'if (!post_type_exists("movie")) {exit(1);}'
           echo "Verified MAS Videos $PREVIOUS → $CANDIDATE on WordPress $WP_VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+  frontend:
+    name: Frontend build and regression tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked build dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Test the checked-in video editor scripts
+        run: |
+          npm install --prefix tests/js --no-save --no-package-lock --ignore-scripts --no-audit --no-fund jquery@3.7.1 jsdom@29.1.1
+          node --test tests/js/*.test.cjs
+      - name: Remove generated outputs from the runner
+        run: node .github/scripts/verify-frontend.cjs --clean
+      - name: Build JavaScript
+        run: ./node_modules/.bin/grunt js
+      - name: Build CSS and RTL styles
+        run: ./node_modules/.bin/grunt css
+      - name: Validate regenerated assets and rerun editor tests
+        run: |
+          node .github/scripts/verify-frontend.cjs
+          node --test tests/js/*.test.cjs
+          git diff --exit-code -- package.json package-lock.json
+      - name: Report differences from shipped assets
+        run: |
+          # Existing generated files predate the current toolchain. Show drift for review.
+          git diff --stat -- assets/js assets/css | tee -a "$GITHUB_STEP_SUMMARY"
+          git ls-files --others --exclude-standard -- assets/js assets/css | tee -a "$GITHUB_STEP_SUMMARY"

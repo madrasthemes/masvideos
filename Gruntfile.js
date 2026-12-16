@@ -125,13 +125,14 @@ module.exports = function( grunt ) {
         sass: {
             compile: {
                 options: {
-                    implementation: require('node-sass'),
-                    sourceMap: 'none'
+                    implementation: require('sass'),
+                    sourceMap: false,
+                    includePaths: [process.cwd()]
                 },
                 files: [{
                     expand: true,
                     cwd: '<%= dirs.sass %>/',
-                    src: ['*.scss'],
+                    src: ['*.scss', '!_*.scss'],
                     dest: '<%= dirs.css %>/',
                     ext: '.css'
                 }]
@@ -160,20 +161,6 @@ module.exports = function( grunt ) {
                 src: ['*.css'],
                 dest: '<%= dirs.css %>/',
                 ext: '.css'
-            }
-        },
-
-        // Autoprefixer.
-        postcss: {
-            options: {
-                processors: [
-                    require( 'autoprefixer' )
-                ]
-            },
-            dist: {
-                src: [
-                    '<%= dirs.css %>/*.css'
-                ]
             }
         },
 
@@ -316,7 +303,22 @@ module.exports = function( grunt ) {
     // Load NPM tasks to be used here
     grunt.loadNpmTasks( 'grunt-sass' );
     grunt.loadNpmTasks( 'grunt-rtlcss' );
-    grunt.loadNpmTasks( 'grunt-postcss' );
+    // grunt-postcss embeds PostCSS 6. Use Autoprefixer's own PostCSS 8 runner.
+    grunt.registerTask( 'postcss', function() {
+        const done = this.async();
+        const prefixer = require( 'postcss' )( [ require( 'autoprefixer' )() ] );
+        const files = grunt.file.expand( 'assets/css/*.css' );
+        Promise.all( files.map( async function( file ) {
+            const result = await prefixer.process( grunt.file.read( file ), {
+                from: file, to: file, map: false
+            } );
+            result.warnings().forEach( warning => grunt.log.warn( warning.toString() ) );
+            grunt.file.write( file, result.css );
+        } ) ).then( () => done(), error => {
+            grunt.log.error( error );
+            done( false );
+        } );
+    } );
     grunt.loadNpmTasks( 'grunt-stylelint' );
     grunt.loadNpmTasks( 'grunt-wp-i18n' );
     grunt.loadNpmTasks( 'grunt-checktextdomain' );
