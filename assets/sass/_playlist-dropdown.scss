@@ -1,0 +1,43 @@
+// Only the playlist controls use Bootstrap dropdown markup. Keep the grid
+// mixins available to MAS Videos without emitting Bootstrap's global classes.
+.video-actions--link_add-to-playlist.dropdown,
+.movie-actions--link_add-to-playlist.dropdown,
+.tv-show-actions--link_add-to-playlist.dropdown {
+    > .dropdown-toggle {
+        white-space: nowrap;
+        @include caret();
+    }
+
+    > .dropdown-menu {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        z-index: $zindex-dropdown;
+        display: none;
+        float: left;
+        min-width: $dropdown-min-width;
+        padding: $dropdown-padding-y 0;
+        margin: $dropdown-spacer 0 0;
+        font-size: $font-size-base;
+        color: $dropdown-color;
+        text-align: left;
+        list-style: none;
+        background-color: $dropdown-bg;
+        background-clip: padding-box;
+        border: $dropdown-border-width solid $dropdown-border-color;
+        @include border-radius($dropdown-border-radius);
+
+        // Popper sets placement and coordinates on open.
+        &[x-placement^="bottom"],
+        &[x-placement^="left"],
+        &[x-placement^="right"],
+        &[x-placement^="top"] {
+            right: auto;
+            bottom: auto;
+        }
+
+        &.show {
+            display: block;
+        }
+    }
+}
