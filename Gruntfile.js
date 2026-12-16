@@ -306,7 +306,7 @@ module.exports = function( grunt ) {
     // grunt-postcss embeds PostCSS 6. Use Autoprefixer's own PostCSS 8 runner.
     grunt.registerTask( 'postcss', function() {
         const done = this.async();
-        const prefixer = require( 'autoprefixer' )();
+        const prefixer = require( 'postcss' )( [ require( 'autoprefixer' )() ] );
         const files = grunt.file.expand( 'assets/css/*.css' );
         Promise.all( files.map( async function( file ) {
             const result = await prefixer.process( grunt.file.read( file ), {
