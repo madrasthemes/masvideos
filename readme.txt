@@ -4,7 +4,7 @@ Tags: videos, movies, tv shows, tmdb
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.6
+Stable tag: 1.3.7
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -104,6 +104,16 @@ TMDB is a third-party service provided by TiVo Platform Technologies LLC, govern
 This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
 
 == Changelog ==
+
+= 1.3.7 - 2026-12-16 =
+* New - Choose which content types to disable under Appearance > Customize > MAS Videos > General. Movies, TV shows, videos and persons remain enabled by default.
+* Improvement - Display single entries on themes without built-in MAS Videos support.
+* Fix - Import movie images, galleries, ratings and attributes from CSV files. Preserve ratings from approved local reviews.
+* Fix - Validate movie attributes before saving and report failed imports and edits. Correct invalid terms before retrying the full set of attributes.
+* Fix - Recognize WordPress locale variants when selecting the language for TMDB imports.
+* Fix - Save episode sources when updating an episode.
+* Fix - Update person credits when a movie or TV show is deleted.
+* Fix - Restore the front-end video upload button and the My Account upload link. Keep the video file and playback method when older edit forms omit those fields.
 
 = 1.3.6 - 2026-12-08 =
 * Fix : Improve PHP 8.4 and WordPress 7.2 compatibility.
