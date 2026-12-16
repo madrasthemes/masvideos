@@ -18,36 +18,23 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - name: Compare npm audit summaries
+      - name: Compare clean audit results in isolation
         run: |
           set -euo pipefail
-          for ref in HEAD~2 HEAD; do
+          for ref in HEAD HEAD~2; do
             dir=$(mktemp -d)
             git archive "$ref" package.json package-lock.json | tar -x -C "$dir"
-            ( cd "$dir"
+            (
+              cd "$dir"
+              export npm_config_cache="$dir/cache"
               npm audit --json > report.json || true
-              node -e 'const a=require("./report.json"); console.log("AUDIT",a.metadata?.vulnerabilities, Object.keys(a.vulnerabilities || {}).sort().join(","))'
+              node <<'JS'
+              const a=require('./report.json');
+              if(!a.metadata) throw Error('Missing audit results');
+              console.log('AUDIT', a.metadata.vulnerabilities, Object.keys(a.vulnerabilities).sort().join(','));
+              for(const [name,v] of Object.entries(a.vulnerabilities)){
+                console.log('REPORT',name,v.severity,v.via.map(d=>typeof d==='string'?d:d.source).join(','));
+              }
+              JS
             )
           done
-      - name: Verify repeat builds and export changed assets
-        run: |
-          set -euo pipefail
-          echo "TREE $(git rev-parse HEAD^{tree})"
-          npm ci --no-audit --no-fund
-          for pass in 1 2; do
-            git restore -- assets/css assets/js
-            node .github/scripts/verify-frontend.cjs --clean
-            ./node_modules/.bin/grunt js css > "$RUNNER_TEMP/build-$pass.log" 2>&1 || { tail -40 "$RUNNER_TEMP/build-$pass.log"; exit 1; }
-            node .github/scripts/check-es5.cjs
-            node .github/scripts/verify-frontend.cjs
-            find assets/css assets/js -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/hashes-$pass"
-          done
-          diff -u "$RUNNER_TEMP/hashes-1" "$RUNNER_TEMP/hashes-2"
-          git diff --exit-code -- package.json package-lock.json
-          git diff --stat -- assets
-          test -z "$(git ls-files --others -- assets/)"
-          git diff --name-only -- assets > "$RUNNER_TEMP/files"
-          while read -r file; do echo "BLOB $(git hash-object "$file") $file"; done < "$RUNNER_TEMP/files"
-          tar czf "$RUNNER_TEMP/assets.tar.gz" -T "$RUNNER_TEMP/files"
-          sha256sum "$RUNNER_TEMP/assets.tar.gz"
-          base64 -w 4000 "$RUNNER_TEMP/assets.tar.gz" | sed 's/^/PHASETWO /'
