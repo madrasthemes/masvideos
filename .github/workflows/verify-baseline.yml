@@ -1,0 +1,55 @@
+name: Verify reproducible asset baseline
+on:
+  push:
+    branches: [qa/phase-1-5-baseline]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 1ac2814afa2906002446a7a532af2ec296951772
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Independently install and rebuild twice
+        run: |
+          set -euo pipefail
+          echo "TREE $(git rev-parse HEAD^{tree})"
+          node -v
+          npm -v
+          for pass in 1 2; do
+            dir="$RUNNER_TEMP/build-$pass"
+            mkdir "$dir"
+            git archive HEAD | tar -x -C "$dir"
+            (
+              cd "$dir"
+              npm ci --no-audit --no-fund > "$RUNNER_TEMP/install-$pass.log" 2>&1 || { tail -25 "$RUNNER_TEMP/install-$pass.log"; exit 1; }
+              node .github/scripts/verify-frontend.cjs --clean
+              ./node_modules/.bin/grunt js css > "$RUNNER_TEMP/build-$pass.log" 2>&1 || { tail -30 "$RUNNER_TEMP/build-$pass.log"; exit 1; }
+              node .github/scripts/check-es5.cjs
+              node .github/scripts/verify-frontend.cjs
+              find assets/css assets/js -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/hashes-$pass"
+            )
+          done
+          diff -u "$RUNNER_TEMP/hashes-1" "$RUNNER_TEMP/hashes-2"
+          wc -l "$RUNNER_TEMP/hashes-1"
+          rsync -a --delete "$RUNNER_TEMP/build-1/assets/" assets/
+          git diff --stat -- assets
+          test -z "$(git ls-files --others -- assets/)"
+          git diff --name-only -- assets > "$RUNNER_TEMP/files"
+          while read -r file; do echo "BLOB $(git hash-object "$file") $file"; done < "$RUNNER_TEMP/files"
+          tar czf "$RUNNER_TEMP/assets.tar.gz" -T "$RUNNER_TEMP/files"
+          sha256sum "$RUNNER_TEMP/assets.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reproducible-assets
+          path: ${{ runner.temp }}/assets.tar.gz
+          retention-days: 7
+      - name: Export compressed public build outputs for the baseline commit
+        run: base64 -w 4000 "$RUNNER_TEMP/assets.tar.gz" | sed 's/^/BASELINE /'
