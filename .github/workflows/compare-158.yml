@@ -21,9 +21,16 @@ jobs:
       - name: Compare historical minifiers on public JS sources
         run: |
           set -euo pipefail
-          npm install --prefix "$RUNNER_TEMP/minifiers" --no-audit --no-fund --ignore-scripts --no-save old349@npm:uglify-js@3.4.9 old360@npm:uglify-js@3.6.0
+          npm install --prefix "$RUNNER_TEMP/minifiers" --no-audit --no-fund --ignore-scripts --no-save old349@npm:uglify-js@3.4.9 old360@npm:uglify-js@3.6.0 terser@5.44.1
           NODE_PATH="$RUNNER_TEMP/minifiers/node_modules" node <<'JS'
           const fs=require('fs');
+          (async()=>{for(const name of ['admin/meta-boxes-movie','frontend/edit-video']){
+            const s=fs.readFileSync('assets/js/'+name+'.js','utf8'),t=fs.readFileSync('assets/js/'+name+'.min.js','utf8');
+            for(const ie8 of [false,true]){
+              const r=await require('terser').minify(s,{ie8});
+              console.log('TERSER',name,ie8,r.code.length,t.length,r.code===t.trim())
+            }
+          }})()
           const tools=['old349','old360','uglify-js'].map(name=>[require(name+'/package.json').version, require(name)]);
           for (const dir of ['admin','frontend','blocks']) {
             const base='assets/js/'+dir+'/';
@@ -54,5 +61,5 @@ jobs:
                 try {acorn.parse(src,{ecmaVersion:v}); console.log('SYNTAX',file,v,src.length); break} catch {}
               }
             }
-            JS
+          JS
           done
