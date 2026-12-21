@@ -98,7 +98,7 @@ class MasVideos_TMDB_Importer_Controller {
             'results'  => array(
                 'name'    => __( 'Import', 'masvideos' ),
                 'view'    => array( $this, 'import_form' ),
-                'handler' => ''
+                'handler' => array( $this, 'import_form_handler' ),
             ),
         );
 
@@ -158,7 +158,7 @@ class MasVideos_TMDB_Importer_Controller {
         }
         // $this->output_header();
         // $this->output_steps();
-        // $this->output_errors();
+        $this->output_errors();
         call_user_func( $this->steps[ $this->step ]['view'], $this );
         // $this->output_footer();
     }
@@ -959,6 +959,354 @@ class MasVideos_TMDB_Importer_Controller {
     }
 
     /**
+     * Add error message.
+     *
+     * @param string $message Error message.
+     */
+    protected function add_error( $message ) {
+        $this->errors[] = $message;
+    }
+
+    /**
+     * Output error messages.
+     */
+    protected function output_errors() {
+        if ( empty( $this->errors ) ) {
+            return;
+        }
+
+        foreach ( $this->errors as $error ) {
+            echo '<div class="notice notice-error"><p>' . esc_html( $error ) . '</p></div>';
+        }
+    }
+
+    /**
+     * Validate that the CSV file exists inside the WordPress uploads directory.
+     *
+     * @param string $file File path.
+     * @return string|WP_Error Validated real file path or WP_Error.
+     */
+    public function validate_import_file( $file ) {
+        if ( empty( $file ) || ! is_string( $file ) || false !== stripos( $file, '://' ) ) {
+            return new WP_Error( 'masvideos_tmdb_invalid_file', __( 'Invalid import file path.', 'masvideos' ) );
+        }
+
+        if ( ! is_file( $file ) || ! is_readable( $file ) ) {
+            return new WP_Error( 'masvideos_tmdb_missing_file', __( 'The TMDB import file could not be found.', 'masvideos' ) );
+        }
+
+        $filetype = wp_check_filetype(
+            $file,
+            array(
+                'csv' => 'text/csv',
+                'txt' => 'text/plain',
+            )
+        );
+
+        if ( empty( $filetype['type'] ) ) {
+            return new WP_Error( 'masvideos_tmdb_invalid_filetype', __( 'Invalid file type. Only CSV files are supported.', 'masvideos' ) );
+        }
+
+        $upload_dir  = wp_upload_dir( null, false );
+        $real_base   = ! empty( $upload_dir['basedir'] ) ? realpath( $upload_dir['basedir'] ) : false;
+        $real_file   = realpath( $file );
+
+        if ( ! $real_base || ! $real_file || 0 !== strpos( $real_file, trailingslashit( $real_base ) ) ) {
+            return new WP_Error( 'masvideos_tmdb_outside_uploads', __( 'Import file must reside inside the uploads directory.', 'masvideos' ) );
+        }
+
+        return $real_file;
+    }
+
+    /**
+     * Read CSV rows and build preview items for the interactive preview screen.
+     *
+     * @param string $file Validated CSV file path.
+     * @return array|WP_Error Array with 'headers', 'rows', and 'preview_items', or WP_Error.
+     */
+    public function read_csv_preview_items( $file ) {
+        $handle = fopen( $file, 'r' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- reading local CSV file.
+        if ( false === $handle ) {
+            return new WP_Error( 'masvideos_tmdb_read_error', __( 'Unable to open the TMDB CSV file for reading.', 'masvideos' ) );
+        }
+
+        $headers = fgetcsv( $handle );
+        if ( ! is_array( $headers ) || empty( $headers ) ) {
+            fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+            return new WP_Error( 'masvideos_tmdb_empty_csv', __( 'The TMDB CSV file is empty.', 'masvideos' ) );
+        }
+
+        $rows          = array();
+        $episode_count = array();
+        $header_count  = count( $headers );
+
+        while ( false !== ( $raw_row = fgetcsv( $handle ) ) ) {
+            if ( ! is_array( $raw_row ) || ( 1 === count( $raw_row ) && null === $raw_row[0] ) ) {
+                continue;
+            }
+
+            if ( count( $raw_row ) < $header_count ) {
+                $raw_row = array_pad( $raw_row, $header_count, '' );
+            } elseif ( count( $raw_row ) > $header_count ) {
+                $raw_row = array_slice( $raw_row, 0, $header_count );
+            }
+
+            $row    = array_combine( $headers, $raw_row );
+            $rows[] = $row;
+
+            if ( isset( $row['type'] ) && 'episode' === $row['type'] && ! empty( $row['Parent TV Show'] ) ) {
+                $parent_title = $row['Parent TV Show'];
+                if ( ! isset( $episode_count[ $parent_title ] ) ) {
+                    $episode_count[ $parent_title ] = 0;
+                }
+                $episode_count[ $parent_title ]++;
+            }
+        }
+
+        fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+
+        $preview_items = array();
+        foreach ( $rows as $index => $row ) {
+            if ( 'tv_show' === $this->type && isset( $row['type'] ) && 'episode' === $row['type'] ) {
+                continue;
+            }
+
+            $tmdb_id     = isset( $row['TMDB ID'] ) ? trim( (string) $row['TMDB ID'] ) : '';
+            $existing_id = 0;
+
+            if ( '' !== $tmdb_id ) {
+                if ( 'movie' === $this->type && function_exists( 'masvideos_get_movie_id_by_tmdb_id' ) ) {
+                    $existing_id = absint( masvideos_get_movie_id_by_tmdb_id( $tmdb_id ) );
+                } elseif ( 'tv_show' === $this->type && function_exists( 'masvideos_get_tv_show_id_by_tmdb_id' ) ) {
+                    $existing_id = absint( masvideos_get_tv_show_id_by_tmdb_id( $tmdb_id ) );
+                }
+            }
+
+            $title = isset( $row['Title'] ) ? $row['Title'] : '';
+
+            $preview_items[] = array(
+                'row_index'     => $index,
+                'title'         => $title,
+                'tagline'       => isset( $row['Short description'] ) ? $row['Short description'] : '',
+                'description'   => isset( $row['Description'] ) ? $row['Description'] : '',
+                'release_date'  => isset( $row['Movie Release Date'] ) ? $row['Movie Release Date'] : '',
+                'runtime'       => isset( $row['Movie Run Time'] ) ? $row['Movie Run Time'] : '',
+                'genres'        => isset( $row['Genres'] ) ? $row['Genres'] : '',
+                'image'         => isset( $row['Images'] ) ? $row['Images'] : '',
+                'tmdb_id'       => $tmdb_id,
+                'imdb_id'       => isset( $row['IMDB ID'] ) ? $row['IMDB ID'] : '',
+                'episode_count' => ( 'tv_show' === $this->type && isset( $episode_count[ $title ] ) ) ? $episode_count[ $title ] : 0,
+                'existing_id'   => $existing_id,
+                'edit_link'     => $existing_id ? get_edit_post_link( $existing_id, 'raw' ) : '',
+            );
+        }
+
+        return array(
+            'headers'       => $headers,
+            'rows'          => $rows,
+            'preview_items' => $preview_items,
+        );
+    }
+
+    /**
+     * Filter CSV rows to selected items and apply any inline edits.
+     *
+     * @param array  $headers          CSV column headers.
+     * @param array  $rows             Parsed CSV rows.
+     * @param array  $selected_indices Selected row indices.
+     * @param array  $edited_items     Edited field values keyed by row index.
+     * @param string $type             Importer type ('movie' or 'tv_show').
+     * @return array Filtered and updated CSV rows.
+     */
+    public function build_filtered_csv_rows( array $headers, array $rows, array $selected_indices, array $edited_items, $type = 'movie' ) {
+        $selected_map           = array_flip( array_map( 'absint', $selected_indices ) );
+        $editable_columns       = array(
+            'Title',
+            'Short description',
+            'Description',
+            'Movie Release Date',
+            'Movie Run Time',
+            'Genres',
+            'Images',
+        );
+        $selected_tv_show_map   = array();
+        $filtered_rows          = array();
+
+        foreach ( $rows as $index => $row ) {
+            $is_episode = ( 'tv_show' === $type && isset( $row['type'] ) && 'episode' === $row['type'] );
+            if ( $is_episode ) {
+                continue;
+            }
+
+            if ( ! isset( $selected_map[ $index ] ) ) {
+                continue;
+            }
+
+            $original_title = isset( $row['Title'] ) ? $row['Title'] : '';
+
+            if ( isset( $edited_items[ $index ] ) && is_array( $edited_items[ $index ] ) ) {
+                foreach ( $editable_columns as $column ) {
+                    if ( array_key_exists( $column, $edited_items[ $index ] ) && in_array( $column, $headers, true ) ) {
+                        $row[ $column ] = $edited_items[ $index ][ $column ];
+                    }
+                }
+            }
+
+            if ( 'tv_show' === $type && '' !== $original_title ) {
+                $selected_tv_show_map[ $original_title ] = isset( $row['Title'] ) ? $row['Title'] : $original_title;
+            }
+
+            $filtered_rows[] = $row;
+        }
+
+        if ( 'tv_show' === $type && ! empty( $selected_tv_show_map ) ) {
+            foreach ( $rows as $row ) {
+                if ( ! isset( $row['type'] ) || 'episode' !== $row['type'] ) {
+                    continue;
+                }
+
+                $parent_title = isset( $row['Parent TV Show'] ) ? $row['Parent TV Show'] : '';
+                if ( isset( $selected_tv_show_map[ $parent_title ] ) ) {
+                    $row['Parent TV Show'] = $selected_tv_show_map[ $parent_title ];
+                    $filtered_rows[]       = $row;
+                }
+            }
+        }
+
+        return $filtered_rows;
+    }
+
+    /**
+     * Write CSV rows to disk via WP_Filesystem.
+     *
+     * @param string $file    Target CSV file path.
+     * @param array  $headers CSV column headers.
+     * @param array  $rows    CSV data rows.
+     * @return true|WP_Error
+     */
+    protected function write_csv_file( $file, array $headers, array $rows ) {
+        $buffer = fopen( 'php://temp', 'r+' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- in-memory stream for fputcsv formatting.
+        fputcsv( $buffer, $headers );
+
+        $line_keys = array_fill_keys( $headers, '' );
+        foreach ( $rows as $row ) {
+            fputcsv( $buffer, array_merge( $line_keys, $row ) );
+        }
+
+        rewind( $buffer );
+        $csv = stream_get_contents( $buffer );
+        fclose( $buffer ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+
+        $wp_filesystem = masvideos_wp_filesystem();
+        if ( ! $wp_filesystem || false === $wp_filesystem->put_contents( $file, $csv, FS_CHMOD_FILE ) ) {
+            return new WP_Error( 'masvideos_tmdb_write_error', __( 'Could not update the TMDB CSV file for import.', 'masvideos' ) );
+        }
+
+        return true;
+    }
+
+    /**
+     * Handle the interactive preview & selection form submission.
+     */
+    public function import_form_handler() {
+        check_admin_referer( 'masvideos-tmdb-import-data' );
+
+        if ( ! in_array( $this->type, array( 'movie', 'tv_show' ), true ) || ! masvideos_is_post_type_enabled( $this->type ) || ! current_user_can( 'import' ) ) {
+            $this->add_error( __( 'You do not have permission to import this content.', 'masvideos' ) );
+            return;
+        }
+
+        $validated_file = $this->validate_import_file( $this->file );
+        if ( is_wp_error( $validated_file ) ) {
+            $this->add_error( $validated_file->get_error_message() );
+            return;
+        }
+
+        $selected_indices = isset( $_POST['selected_items'] ) ? array_map( 'absint', (array) wp_unslash( $_POST['selected_items'] ) ) : array();
+        if ( empty( $selected_indices ) ) {
+            $this->add_error( __( 'Please select at least one item to import.', 'masvideos' ) );
+            return;
+        }
+
+        $parsed = $this->read_csv_preview_items( $validated_file );
+        if ( is_wp_error( $parsed ) ) {
+            $this->add_error( $parsed->get_error_message() );
+            return;
+        }
+
+        $raw_items    = isset( $_POST['items'] ) && is_array( $_POST['items'] ) ? wp_unslash( $_POST['items'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        $edited_items = array();
+
+        foreach ( $raw_items as $row_index => $fields ) {
+            if ( ! is_array( $fields ) ) {
+                continue;
+            }
+            $idx                  = absint( $row_index );
+            $edited_items[ $idx ] = array();
+
+            if ( isset( $fields['Title'] ) ) {
+                $edited_items[ $idx ]['Title'] = sanitize_text_field( $fields['Title'] );
+            }
+            if ( isset( $fields['Short description'] ) ) {
+                $edited_items[ $idx ]['Short description'] = sanitize_text_field( $fields['Short description'] );
+            }
+            if ( isset( $fields['Description'] ) ) {
+                $edited_items[ $idx ]['Description'] = wp_kses_post( $fields['Description'] );
+            }
+            if ( isset( $fields['Movie Release Date'] ) ) {
+                $edited_items[ $idx ]['Movie Release Date'] = sanitize_text_field( $fields['Movie Release Date'] );
+            }
+            if ( isset( $fields['Movie Run Time'] ) ) {
+                $edited_items[ $idx ]['Movie Run Time'] = sanitize_text_field( $fields['Movie Run Time'] );
+            }
+            if ( isset( $fields['Genres'] ) ) {
+                $edited_items[ $idx ]['Genres'] = sanitize_text_field( $fields['Genres'] );
+            }
+            if ( isset( $fields['Images'] ) ) {
+                $edited_items[ $idx ]['Images'] = esc_url_raw( $fields['Images'] );
+            }
+        }
+
+        $filtered_rows = $this->build_filtered_csv_rows(
+            $parsed['headers'],
+            $parsed['rows'],
+            $selected_indices,
+            $edited_items,
+            $this->type
+        );
+
+        if ( empty( $filtered_rows ) ) {
+            $this->add_error( __( 'No matching items were found to import.', 'masvideos' ) );
+            return;
+        }
+
+        $written = $this->write_csv_file( $validated_file, $parsed['headers'], $filtered_rows );
+        if ( is_wp_error( $written ) ) {
+            $this->add_error( $written->get_error_message() );
+            return;
+        }
+
+        $update_existing = ! empty( $_POST['update_existing'] ) ? 1 : 0;
+
+        $params = array(
+            'step'            => 'mapping',
+            'file'            => str_replace( DIRECTORY_SEPARATOR, '/', $validated_file ),
+            'delimiter'       => ',',
+            'update_existing' => $update_existing,
+            'map_preferences' => 0,
+            '_wpnonce'        => wp_create_nonce( 'masvideos-csv-importer' ), // wp_nonce_url() escapes & to &amp; breaking redirects.
+        );
+
+        $redirect_url = add_query_arg(
+            $params,
+            admin_url( 'edit.php?post_type=' . $this->type . '&page=' . $this->type . '_importer' )
+        );
+
+        wp_safe_redirect( esc_url_raw( $redirect_url ) );
+        exit;
+    }
+
+    /**
      * Import the results.
      */
     protected function import_form() {
@@ -966,11 +1314,25 @@ class MasVideos_TMDB_Importer_Controller {
             return;
         }
 
-        $action = admin_url( 'edit.php?post_type=' . $this->type . '&page=' . $this->type . '_importer' );
-        $file_url = str_replace( ABSPATH, '', $this->file );
-        if( isset( $_SERVER['DOCUMENT_ROOT'] ) ) {
-            $file_url = str_replace( $_SERVER['DOCUMENT_ROOT'] . '/', '', $this->file );
+        $preview_items = array();
+        $validated_file = $this->validate_import_file( $this->file );
+
+        if ( is_wp_error( $validated_file ) ) {
+            $this->add_error( $validated_file->get_error_message() );
+            $this->output_errors();
+        } else {
+            $parsed = $this->read_csv_preview_items( $validated_file );
+            if ( is_wp_error( $parsed ) ) {
+                $this->add_error( $parsed->get_error_message() );
+                $this->output_errors();
+            } else {
+                $preview_items = $parsed['preview_items'];
+            }
         }
+
+        $fetch_url = admin_url( 'admin.php?page=tmdb_importer' );
+        wp_enqueue_script( 'masvideos-tmdb-import' );
+
         include dirname( __FILE__ ) . '/views/html-tmdb-import-form.php';
     }
 }
