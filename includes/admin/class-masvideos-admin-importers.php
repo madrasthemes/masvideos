@@ -81,6 +81,15 @@ class MasVideos_Admin_Importers {
 				'callback'   => array( $this, 'tmdb_importer' ),
 			);
 		}
+
+		if ( masvideos_is_post_type_enabled( 'video' ) ) {
+			$this->importers['youtube_importer'] = array(
+				'menu'       => 'import.php',
+				'name'       => __( 'YouTube Import', 'masvideos' ),
+				'capability' => 'import',
+				'callback'   => array( $this, 'youtube_importer' ),
+			);
+		}
 	}
 
 	/**
@@ -149,6 +158,9 @@ class MasVideos_Admin_Importers {
 			}
 			if ( isset( $this->importers['tmdb_importer'] ) ) {
 				register_importer( 'masvideos_tmdb_import', __( 'MAS Videos TMDB Import', 'masvideos' ), __( 'Import <strong>movies, tv shows, persons</strong> to your website via TMDB API.', 'masvideos' ), array( $this, 'tmdb_importer' ) );
+			}
+			if ( isset( $this->importers['youtube_importer'] ) ) {
+				register_importer( 'masvideos_youtube_import', __( 'MAS Videos YouTube Import', 'masvideos' ), __( 'Import <strong>videos</strong> to your website via YouTube Data API.', 'masvideos' ), array( $this, 'youtube_importer' ) );
 			}
 		}
 	}
@@ -304,6 +316,24 @@ class MasVideos_Admin_Importers {
 		include_once MASVIDEOS_ABSPATH . 'includes/admin/importers/class-masvideos-tmdb-importer-controller.php';
 
 		$importer = new MasVideos_TMDB_Importer_Controller();
+		$importer->dispatch();
+	}
+
+	/**
+	 * The YouTube importer.
+	 *
+	 * This has a custom screen - the Tools > Import item is a placeholder.
+	 * If we're on that screen, redirect to the custom one.
+	 */
+	public function youtube_importer() {
+		if ( defined( 'WP_LOAD_IMPORTERS' ) ) {
+			wp_safe_redirect( admin_url( 'admin.php?page=youtube_importer' ) );
+			exit;
+		}
+
+		include_once MASVIDEOS_ABSPATH . 'includes/admin/importers/class-masvideos-youtube-importer-controller.php';
+
+		$importer = new MasVideos_YouTube_Importer_Controller();
 		$importer->dispatch();
 	}
 
